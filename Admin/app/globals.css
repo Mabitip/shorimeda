@@ -1,0 +1,28 @@
+@import "tailwindcss";
+
+:root {
+  --shiromeda-green: #0E4B30;
+  --shiromeda-green-hover: #0B3D27;
+  --shiromeda-green-soft: #EBF3EE;
+  --shiromeda-gold: #D99B26;
+  --shiromeda-gold-soft: #FDF6E7;
+  --shiromeda-white: #FFFFFF;
+  --shiromeda-bg: #F8F9F7;
+  --shiromeda-input: #F7F8F6;
+  --shiromeda-text: #202820;
+  --shiromeda-text-muted: #737B75;
+  --shiromeda-border: #E5E9E5;
+  --shiromeda-divider: #E9ECE9;
+}
+
+html,
+body {
+  background-color: var(--shiromeda-bg);
+  color: var(--shiromeda-text);
+  font-family: Inter, "Noto Sans Ethiopic", system-ui, -apple-system, sans-serif;
+  -webkit-font-smoothing: antialiased;
+}
+
+* {
+  border-color: var(--shiromeda-border);
+}

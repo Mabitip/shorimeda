@@ -1,0 +1,127 @@
+import { AdminPermission, AdminRole } from '@/types/admin';
+
+export const ADMIN_ROLE_LABELS: Record<AdminRole, string> = {
+  super_admin: 'Super Admin',
+  administrator: 'Administrator',
+  product_manager: 'Product Manager',
+  customer_support: 'Customer Support',
+  finance_manager: 'Finance Manager',
+  content_manager: 'Content Manager',
+};
+
+export const ROLE_DEFAULT_PERMISSIONS: Record<AdminRole, AdminPermission[]> = {
+  super_admin: [
+    'dashboard:view',
+    'users:read',
+    'users:write',
+    'users:delete',
+    'products:read',
+    'products:write',
+    'products:approve',
+    'products:delete',
+    'categories:read',
+    'categories:write',
+    'orders:read',
+    'orders:write',
+    'orders:refund',
+    'wallets:read',
+    'wallets:adjust',
+    'payments:read',
+    'payments:investigate',
+    'posting_fees:read',
+    'posting_fees:write',
+    'locations:read',
+    'locations:write',
+    'reports:read',
+    'reports:moderate',
+    'notifications:read',
+    'notifications:send',
+    'content:read',
+    'content:write',
+    'admins:read',
+    'admins:write',
+    'audit_logs:read',
+    'settings:read',
+    'settings:write',
+  ],
+  administrator: [
+    'dashboard:view',
+    'users:read',
+    'users:write',
+    'products:read',
+    'products:write',
+    'products:approve',
+    'products:delete',
+    'categories:read',
+    'categories:write',
+    'orders:read',
+    'orders:write',
+    'wallets:read',
+    'payments:read',
+    'posting_fees:read',
+    'locations:read',
+    'locations:write',
+    'reports:read',
+    'reports:moderate',
+    'notifications:read',
+    'notifications:send',
+    'content:read',
+    'content:write',
+    'audit_logs:read',
+    'settings:read',
+  ],
+  product_manager: [
+    'dashboard:view',
+    'products:read',
+    'products:write',
+    'products:approve',
+    'products:delete',
+    'categories:read',
+    'categories:write',
+    'locations:read',
+    'reports:read',
+  ],
+  customer_support: [
+    'dashboard:view',
+    'users:read',
+    'orders:read',
+    'orders:write',
+    'reports:read',
+    'reports:moderate',
+    'notifications:read',
+    'notifications:send',
+  ],
+  finance_manager: [
+    'dashboard:view',
+    'orders:read',
+    'orders:refund',
+    'wallets:read',
+    'wallets:adjust',
+    'payments:read',
+    'payments:investigate',
+    'posting_fees:read',
+    'posting_fees:write',
+    'audit_logs:read',
+  ],
+  content_manager: [
+    'dashboard:view',
+    'categories:read',
+    'content:read',
+    'content:write',
+    'notifications:read',
+    'notifications:send',
+  ],
+};
+
+export function hasPermission(
+  role: AdminRole | undefined,
+  permissions: AdminPermission[] | undefined,
+  required: AdminPermission
+): boolean {
+  if (!role) return false;
+  if (role === 'super_admin') return true;
+  if (permissions && permissions.length > 0) {
+    return permissions.includes(required);
+  }
+  return ROLE_DEFAULT_PERMISSIONS[role]?.includes(required) ?? false;
+}
