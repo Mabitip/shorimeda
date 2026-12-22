@@ -2,33 +2,40 @@ import 'package:flutter/foundation.dart';
 
 /// Centralized environment & API configuration.
 /// Override at build/run time via:
-/// `flutter run --dart-define=API_BASE_URL=https://api.shiromeda.com`
+/// `flutter run --dart-define=API_BASE_URL=https://shorimeda.vercel.app`
+/// or `--dart-define=USE_LOCAL_API=true` for local port 3000 dev server.
 abstract final class ApiConfig {
   static const String _envBaseUrl = String.fromEnvironment(
     'API_BASE_URL',
     defaultValue: '',
   );
 
-  /// Resolves the Next.js backend base URL.
-  /// In debug builds without an explicit `--dart-define=API_BASE_URL`,
-  /// targets the local Next.js + Neon PostgreSQL backend on port 3000
-  /// (`10.0.2.2` for Android emulator, `localhost` for iOS/web/desktop).
+  static const bool _useLocalApi = bool.fromEnvironment(
+    'USE_LOCAL_API',
+    defaultValue: false,
+  );
+
+  /// Production Next.js + Neon PostgreSQL backend hosted on Vercel.
+  static const String productionBaseUrl = 'https://shorimeda.vercel.app';
+
+  /// Resolves the backend API base URL.
+  /// Defaults to the live Vercel deployment (`https://shorimeda.vercel.app`)
+  /// unless overridden via `API_BASE_URL` or `USE_LOCAL_API=true` in debug mode.
   static String get baseUrl {
     if (_envBaseUrl.isNotEmpty) {
       return _envBaseUrl;
     }
-    if (kDebugMode) {
+    if (kDebugMode && _useLocalApi) {
       if (!kIsWeb && defaultTargetPlatform == TargetPlatform.android) {
         return 'http://10.0.2.2:3000';
       }
       return 'http://localhost:3000';
     }
-    return 'https://shiromeda.et';
+    return productionBaseUrl;
   }
 
-  /// Enables curated 10-product sample catalog fallback in debug/preview runs
-  /// when the Next.js backend is not reachable. Disabled in release builds
-  /// unless explicitly passed `--dart-define=USE_SAMPLE_DATA=true`.
+  /// Enables curated sample catalog fallback only in debug runs when offline
+  /// and no cached feed exists. Disabled in release builds.
   static bool get allowSampleCatalog =>
       const bool.fromEnvironment('USE_SAMPLE_DATA', defaultValue: false) ||
       kDebugMode;
