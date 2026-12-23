@@ -19,12 +19,21 @@ export async function GET(req: NextRequest) {
   const category = (sp.get("category") || "").trim().toLowerCase();
   const unreadOnly = sp.get("unreadOnly") === "true";
   const search = (sp.get("search") || "").trim();
+  const sinceRaw = (sp.get("since") || "").trim();
 
   const conds = [
     `user_id = $1`,
     `(expires_at IS NULL OR expires_at > NOW())`,
   ];
   const vals: unknown[] = [user.id];
+
+  if (sinceRaw) {
+    const parsedSince = new Date(sinceRaw);
+    if (!Number.isNaN(parsedSince.getTime())) {
+      vals.push(parsedSince.toISOString());
+      conds.push(`created_at > $${vals.length}`);
+    }
+  }
 
   if (category && category !== "all" && category !== "unread") {
     vals.push(category);
@@ -86,7 +95,7 @@ export async function GET(req: NextRequest) {
   });
 }
 
-/** Clears all read notifications owned by the user (`DELETE /api/notifications?clearRead=true`). */
+/** Clears read notifications (`?clearRead=true`) or full history (`?clearAll=true`). */
 export async function DELETE(req: NextRequest) {
   if (!isDatabaseConfigured()) {
     return NextResponse.json({ error: "Database not configured." }, { status: 503 });
@@ -94,6 +103,11 @@ export async function DELETE(req: NextRequest) {
   const user = await requireMarketplaceUser(req);
   if (!user) {
     return NextResponse.json({ error: "Unauthorized." }, { status: 401 });
+  }
+  const clearAll = req.nextUrl.searchParams.get("clearAll") === "true";
+  if (clearAll) {
+    await dbQuery(`DELETE FROM user_notifications WHERE user_id = $1`, [user.id]);
+    return NextResponse.json({ data: { clearedAll: true } });
   }
   await dbQuery(
     `DELETE FROM user_notifications WHERE user_id = $1 AND is_read = TRUE`,

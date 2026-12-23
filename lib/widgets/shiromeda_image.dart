@@ -1,7 +1,7 @@
 import 'package:cached_network_image/cached_network_image.dart';
 import 'package:flutter/material.dart';
 import '../config/api_config.dart';
-import '../core/theme/shiromeda_colors.dart';
+import '../core/theme/shiromeda_palette.dart';
 
 /// Unified fast image widget supporting both local bundled asset paths
 /// (used for sample/brand assets) and cached remote network URLs.
@@ -29,7 +29,7 @@ class ShiromedaImage extends StatelessWidget {
   Widget build(BuildContext context) {
     final path = source?.trim() ?? '';
     if (path.isEmpty) {
-      return _placeholder();
+      return _placeholder(context);
     }
 
     if (path.startsWith('assets/')) {
@@ -39,7 +39,7 @@ class ShiromedaImage extends StatelessWidget {
         alignment: alignment,
         color: color,
         colorBlendMode: colorBlendMode,
-        errorBuilder: (_, _, _) => _placeholder(),
+        errorBuilder: (ctx, _, _) => _placeholder(ctx),
       );
     }
 
@@ -56,18 +56,19 @@ class ShiromedaImage extends StatelessWidget {
       color: color,
       colorBlendMode: colorBlendMode,
       fadeInDuration: const Duration(milliseconds: 140),
-      placeholder: (_, _) => _placeholder(),
-      errorWidget: (_, _, _) => _placeholder(),
+      placeholder: (ctx, _) => _placeholder(ctx),
+      errorWidget: (ctx, _, _) => _placeholder(ctx),
     );
   }
 
-  Widget _placeholder() {
+  Widget _placeholder(BuildContext context) {
+    final palette = context.palette;
     return Container(
-      color: ShiromedaColors.surfaceAlt,
+      color: palette.inputBackground,
       child: Center(
         child: Icon(
           placeholderIcon,
-          color: ShiromedaColors.mutedText,
+          color: palette.mutedText,
           size: 28,
         ),
       ),

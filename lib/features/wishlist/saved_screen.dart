@@ -12,6 +12,7 @@ import '../../widgets/product_card.dart';
 import '../../widgets/skeleton_loader.dart';
 import '../../widgets/state_views.dart';
 import '../../widgets/tibeb_pattern.dart';
+import '../shell/main_shell.dart';
 
 class SavedScreen extends ConsumerWidget {
   const SavedScreen({super.key});
@@ -22,7 +23,14 @@ class SavedScreen extends ConsumerWidget {
     final wishlist = ref.watch(wishlistProvider);
 
     return Scaffold(
-      appBar: AppBar(title: const Text('Saved Items')),
+      appBar: AppBar(
+        leading: IconButton(
+          tooltip: 'Menu',
+          icon: const Icon(Icons.menu_rounded),
+          onPressed: () => openShiromedaDrawer(context),
+        ),
+        title: const Text('Saved Items'),
+      ),
       body: TibebCulturalBackground(
         patternOpacity: 0.045,
         child: Column(

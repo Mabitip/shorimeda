@@ -2,6 +2,7 @@ import 'dart:io';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../config/app_router.dart';
 import '../core/network/api_exception.dart';
+import '../core/services/google_auth_service.dart';
 import '../models/auth_response.dart';
 import '../models/user_model.dart';
 import 'core_providers.dart';
@@ -9,14 +10,34 @@ import 'notifications_provider.dart';
 
 enum AuthStatus { unknown, unauthenticated, sessionExpired, authenticated }
 
+class GoogleAuthOutcome {
+  const GoogleAuthOutcome({
+    this.authenticated = false,
+    this.cancelled = false,
+    this.requiresLinkConfirmation = false,
+    this.linkEmail,
+    this.pendingIdToken,
+    this.isRetryableServerOrNetworkError = false,
+  });
+
+  final bool authenticated;
+  final bool cancelled;
+  final bool requiresLinkConfirmation;
+  final String? linkEmail;
+  final String? pendingIdToken;
+  final bool isRetryableServerOrNetworkError;
+}
+
 class AuthState {
   const AuthState({
     this.status = AuthStatus.unknown,
     this.user,
     this.isBusy = false,
+    this.isGoogleBusy = false,
     this.uploadProgress = 0,
     this.error,
     this.errorCode,
+    this.isRetryableError = false,
     this.requiresVerification = false,
     this.isAccountDisabled = false,
     this.isOfflineProfile = false,
@@ -28,9 +49,11 @@ class AuthState {
   final AuthStatus status;
   final UserModel? user;
   final bool isBusy;
+  final bool isGoogleBusy;
   final double uploadProgress;
   final String? error;
   final String? errorCode;
+  final bool isRetryableError;
   final bool requiresVerification;
   final bool isAccountDisabled;
   final bool isOfflineProfile;
@@ -45,10 +68,12 @@ class AuthState {
     UserModel? user,
     bool clearUser = false,
     bool? isBusy,
+    bool? isGoogleBusy,
     double? uploadProgress,
     String? error,
     bool clearError = false,
     String? errorCode,
+    bool? isRetryableError,
     bool? requiresVerification,
     bool? isAccountDisabled,
     bool? isOfflineProfile,
@@ -60,9 +85,12 @@ class AuthState {
       status: status ?? this.status,
       user: clearUser ? null : (user ?? this.user),
       isBusy: isBusy ?? this.isBusy,
+      isGoogleBusy: isGoogleBusy ?? this.isGoogleBusy,
       uploadProgress: uploadProgress ?? this.uploadProgress,
       error: clearError ? null : (error ?? this.error),
       errorCode: clearError ? null : (errorCode ?? this.errorCode),
+      isRetryableError:
+          clearError ? false : (isRetryableError ?? this.isRetryableError),
       requiresVerification:
           clearError ? false : (requiresVerification ?? this.requiresVerification),
       isAccountDisabled:
@@ -186,12 +214,16 @@ class AuthNotifier extends Notifier<AuthState> {
     }
   }
 
+  void setError(String message) {
+    state = state.copyWith(isBusy: false, isGoogleBusy: false, error: message);
+  }
+
   Future<AuthResponse?> login({
     required String identifier,
     required String password,
     bool rememberMe = true,
   }) async {
-    if (state.isBusy) return null;
+    if (state.isBusy || state.isGoogleBusy) return null;
     state = state.copyWith(isBusy: true, clearError: true);
 
     final cache = ref.read(localCacheServiceProvider);
@@ -247,6 +279,152 @@ class AuthNotifier extends Notifier<AuthState> {
     return e.message;
   }
 
+  /// Completes authentication from an already-issued Google ID token (used by
+  /// Web GIS `authenticationEvents` after the user clicks the official button).
+  Future<GoogleAuthOutcome> signInWithVerifiedGoogleIdToken(
+    String idToken, {
+    bool rememberMe = true,
+  }) async {
+    if (state.isBusy || state.isGoogleBusy) {
+      return const GoogleAuthOutcome(cancelled: true);
+    }
+    state = state.copyWith(isGoogleBusy: true, clearError: true);
+    return _exchangeGoogleIdToken(
+      idToken,
+      confirmLink: false,
+      rememberMe: rememberMe,
+    );
+  }
+
+  /// Launches Google Sign-In, obtains a short-lived ID token, and sends it to
+  /// `POST /api/auth/google` for server-side verification & account setup.
+  Future<GoogleAuthOutcome> signInWithGoogle({
+    bool rememberMe = true,
+  }) async {
+    if (state.isBusy || state.isGoogleBusy) {
+      return const GoogleAuthOutcome(cancelled: true);
+    }
+    state = state.copyWith(isGoogleBusy: true, clearError: true);
+
+    try {
+      final googleService = ref.read(googleAuthServiceProvider);
+      final tokenResult = await googleService.authenticateForIdToken();
+      if (tokenResult.cancelled || !tokenResult.hasToken) {
+        state = state.copyWith(isGoogleBusy: false, clearError: true);
+        return const GoogleAuthOutcome(cancelled: true);
+      }
+
+      return await _exchangeGoogleIdToken(
+        tokenResult.idToken!,
+        confirmLink: false,
+        rememberMe: rememberMe,
+      );
+    } on GoogleAuthClientException catch (e) {
+      state = state.copyWith(
+        isGoogleBusy: false,
+        error: e.message,
+        isRetryableError: e.isNetworkError,
+      );
+      return GoogleAuthOutcome(
+        isRetryableServerOrNetworkError: e.isNetworkError,
+      );
+    } catch (_) {
+      state = state.copyWith(
+        isGoogleBusy: false,
+        error: 'Unable to sign in with Google. Please try again.',
+      );
+      return const GoogleAuthOutcome();
+    }
+  }
+
+  /// Completes Google sign-in after the user explicitly confirms linking an
+  /// existing password-protected Shiromeda account with the same verified email.
+  Future<GoogleAuthOutcome> confirmGoogleAccountLink({
+    required String idToken,
+    bool rememberMe = true,
+  }) async {
+    if (state.isBusy || state.isGoogleBusy) {
+      return const GoogleAuthOutcome(cancelled: true);
+    }
+    state = state.copyWith(isGoogleBusy: true, clearError: true);
+    return _exchangeGoogleIdToken(
+      idToken,
+      confirmLink: true,
+      rememberMe: rememberMe,
+    );
+  }
+
+  Future<GoogleAuthOutcome> _exchangeGoogleIdToken(
+    String idToken, {
+    required bool confirmLink,
+    required bool rememberMe,
+  }) async {
+    try {
+      final cache = ref.read(localCacheServiceProvider);
+      await cache.setRememberMe(rememberMe);
+
+      final repo = ref.read(authRepositoryProvider);
+      final res = await repo.signInWithGoogle(
+        idToken: idToken,
+        confirmLink: confirmLink,
+      );
+      final user = res.user ?? await repo.fetchCurrentUser();
+      state = state.copyWith(
+        status: AuthStatus.authenticated,
+        user: user,
+        isOfflineProfile: false,
+        profileLastUpdated: DateTime.now(),
+        isGoogleBusy: false,
+        rememberMe: rememberMe,
+        clearError: true,
+      );
+      _initPushNotifications();
+      return const GoogleAuthOutcome(authenticated: true);
+    } on ApiException catch (e) {
+      final code = e.code?.toUpperCase() ?? '';
+      if (code == 'ACCOUNT_LINK_REQUIRED') {
+        final email = e.details?['email']?.toString() ?? 'your existing account';
+        state = state.copyWith(isGoogleBusy: false, clearError: true);
+        return GoogleAuthOutcome(
+          requiresLinkConfirmation: true,
+          linkEmail: email,
+          pendingIdToken: idToken,
+        );
+      }
+
+      final isMissingEndpoint =
+          e.statusCode == 404 || e.kind == ApiErrorKind.notFound;
+      final retryable =
+          e.isNetworkIssue || e.kind == ApiErrorKind.server || (e.statusCode ?? 0) >= 500;
+      final friendly = isMissingEndpoint
+          ? 'Google Sign-In API is not deployed on the connected backend yet (404).'
+          : e.isNetworkIssue
+              ? 'Please check your internet connection and try again.'
+              : e.isAccountDisabled
+                  ? 'Your account has been disabled. Please contact Shiromeda Support.'
+                  : retryable
+                      ? 'Shiromeda servers are temporarily unavailable. Please try again.'
+                      : (e.message.isNotEmpty
+                          ? e.message
+                          : 'Unable to sign in with Google. Please try again.');
+
+      state = state.copyWith(
+        isGoogleBusy: false,
+        error: friendly,
+        errorCode: e.code,
+        isRetryableError: retryable,
+        isAccountDisabled: e.isAccountDisabled,
+      );
+      return GoogleAuthOutcome(isRetryableServerOrNetworkError: retryable);
+    } catch (_) {
+      state = state.copyWith(
+        isGoogleBusy: false,
+        error: 'Unable to sign in with Google. Please try again.',
+      );
+      return const GoogleAuthOutcome();
+    }
+  }
+
   Future<AuthResponse?> register({
     required String fullName,
     required String phone,
@@ -254,7 +432,7 @@ class AuthNotifier extends Notifier<AuthState> {
     required String password,
     File? profileImage,
   }) async {
-    if (state.isBusy) return null;
+    if (state.isBusy || state.isGoogleBusy) return null;
     state = state.copyWith(isBusy: true, clearError: true);
     try {
       final repo = ref.read(authRepositoryProvider);
@@ -452,10 +630,12 @@ class AuthNotifier extends Notifier<AuthState> {
     state = state.copyWith(isBusy: true);
     final pushToken = ref.read(pushNotificationServiceProvider).currentToken;
     await ref.read(authRepositoryProvider).logout(fcmToken: pushToken);
+    await ref.read(googleAuthServiceProvider).signOut();
     state = state.copyWith(
       status: AuthStatus.unauthenticated,
       clearUser: true,
       isBusy: false,
+      isGoogleBusy: false,
       clearError: true,
     );
   }

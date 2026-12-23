@@ -1,18 +1,13 @@
-import 'package:cached_network_image/cached_network_image.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
-import '../../../core/theme/shiromeda_colors.dart';
 import '../../../core/theme/shiromeda_palette.dart';
 import '../../../core/utils/formatters.dart';
 import '../../../models/chat_models.dart';
 import '../../../models/product_model.dart';
-import '../../../providers/auth_provider.dart';
 import '../../../providers/chat_provider.dart';
 import '../../../widgets/shiromeda_image.dart';
-import '../../../widgets/skeleton_loader.dart';
 import '../../../widgets/state_views.dart';
-import '../../../widgets/tibeb_pattern.dart';
 
 class InboxScreen extends ConsumerStatefulWidget {
   const InboxScreen({super.key});
@@ -28,10 +23,8 @@ class _InboxScreenState extends ConsumerState<InboxScreen> {
   void initState() {
     super.initState();
     Future.microtask(() {
-      if (ref.read(authProvider).isAuthenticated) {
-        ref.read(inboxProvider.notifier).loadConversations();
-        ref.read(inboxProvider.notifier).refreshUnreadCount();
-      }
+      ref.read(inboxProvider.notifier).loadConversations();
+      ref.read(inboxProvider.notifier).refreshUnreadCount();
     });
   }
 
@@ -41,390 +34,489 @@ class _InboxScreenState extends ConsumerState<InboxScreen> {
     super.dispose();
   }
 
-  @override
-  Widget build(BuildContext context) {
-    final auth = ref.watch(authProvider);
-    final inbox = ref.watch(inboxProvider);
-    final palette = context.palette;
-
-    return Scaffold(
-      appBar: AppBar(
-        backgroundColor: ShiromedaColors.deepGreen,
-        foregroundColor: Colors.white,
-        title: Row(
+  Future<void> _showConversationActions(ConversationModel conv) async {
+    final notifier = ref.read(inboxProvider.notifier);
+    final hasUnread = conv.unreadCount > 0 || conv.markedUnread;
+    await showModalBottomSheet<void>(
+      context: context,
+      showDragHandle: true,
+      builder: (ctx) => SafeArea(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
           children: [
-            const Text(
-              'Messages',
-              style: TextStyle(
-                color: Colors.white,
-                fontWeight: FontWeight.w700,
+            ListTile(
+              leading: Icon(
+                conv.isPinned ? Icons.push_pin_outlined : Icons.push_pin_rounded,
               ),
+              title: Text(conv.isPinned ? 'Unpin conversation' : 'Pin to top'),
+              onTap: () {
+                Navigator.pop(ctx);
+                notifier.togglePinConversation(conv);
+              },
             ),
-            if (inbox.unreadTotal > 0) ...[
-              const SizedBox(width: 8),
-              Container(
-                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
-                decoration: BoxDecoration(
-                  color: ShiromedaColors.ethiopianGold,
-                  borderRadius: BorderRadius.circular(12),
-                ),
-                child: Text(
-                  '${inbox.unreadTotal}',
-                  style: const TextStyle(
-                    fontSize: 11.5,
-                    fontWeight: FontWeight.w800,
-                    color: Colors.white,
-                  ),
-                ),
+            ListTile(
+              leading: Icon(
+                hasUnread
+                    ? Icons.mark_chat_read_outlined
+                    : Icons.mark_chat_unread_outlined,
               ),
-            ],
+              title: Text(hasUnread ? 'Mark as read' : 'Mark as unread'),
+              onTap: () {
+                Navigator.pop(ctx);
+                notifier.toggleMarkUnread(conv);
+              },
+            ),
+            ListTile(
+              leading: Icon(
+                conv.muted
+                    ? Icons.notifications_active_outlined
+                    : Icons.notifications_off_outlined,
+              ),
+              title: Text(conv.muted ? 'Unmute alerts' : 'Mute notifications'),
+              onTap: () {
+                Navigator.pop(ctx);
+                notifier.toggleMuteConversation(conv);
+              },
+            ),
+            ListTile(
+              leading: Icon(
+                conv.archived ? Icons.unarchive_outlined : Icons.archive_outlined,
+              ),
+              title: Text(conv.archived ? 'Unarchive' : 'Archive conversation'),
+              onTap: () {
+                Navigator.pop(ctx);
+                notifier.toggleArchiveConversation(conv);
+              },
+            ),
+            ListTile(
+              leading: Icon(
+                Icons.delete_outline_rounded,
+                color: context.palette.error,
+              ),
+              title: Text(
+                'Delete conversation',
+                style: TextStyle(color: context.palette.error),
+              ),
+              onTap: () async {
+                Navigator.pop(ctx);
+                final confirm = await showDialog<bool>(
+                  context: context,
+                  builder: (dCtx) => AlertDialog(
+                    title: const Text('Delete conversation?'),
+                    content: const Text(
+                      'This removes the conversation from your inbox. The other participant keeps their copy.',
+                    ),
+                    actions: [
+                      TextButton(
+                        onPressed: () => Navigator.pop(dCtx, false),
+                        child: const Text('Cancel'),
+                      ),
+                      FilledButton(
+                        onPressed: () => Navigator.pop(dCtx, true),
+                        child: const Text('Delete'),
+                      ),
+                    ],
+                  ),
+                );
+                if (confirm == true) {
+                  await notifier.deleteConversation(conv.id);
+                }
+              },
+            ),
           ],
         ),
       ),
-      body: TibebCulturalBackground(
-        patternOpacity: 0.04,
-        child: !auth.isAuthenticated
-            ? EmptyStateView(
-                icon: Icons.chat_bubble_outline_rounded,
-                title: 'Sign in to message vendors',
-                subtitle:
-                    'Ask about Habesha Kemis sizing, rental availability, and delivery.',
-                actionLabel: 'Sign In',
-                onAction: () => context.push('/login'),
-              )
-            : Column(
-                children: [
-                  const TibebWovenStrip(height: 4),
-                  Padding(
-                    padding: const EdgeInsets.fromLTRB(16, 12, 16, 8),
-                    child: TextField(
-                      controller: _searchCtrl,
-                      onChanged:
-                          ref.read(inboxProvider.notifier).onSearchChanged,
-                      decoration: InputDecoration(
-                        hintText: 'Search vendor, buyer, or product...',
-                        prefixIcon: const Icon(Icons.search_rounded),
-                        suffixIcon: _searchCtrl.text.isNotEmpty
-                            ? IconButton(
-                                icon: const Icon(Icons.close_rounded),
-                                onPressed: () {
-                                  _searchCtrl.clear();
-                                  ref
-                                      .read(inboxProvider.notifier)
-                                      .onSearchChanged('');
-                                  setState(() {});
-                                },
-                              )
-                            : null,
-                      ),
-                    ),
-                  ),
-                  SizedBox(
-                    height: 44,
-                    child: ListView(
-                      scrollDirection: Axis.horizontal,
-                      padding: const EdgeInsets.symmetric(horizontal: 16),
-                      children: InboxFilter.values.map((f) {
-                        final selected = inbox.filter == f;
-                        return Padding(
-                          padding: const EdgeInsets.only(right: 8),
-                          child: ChoiceChip(
-                            label: Text(f.label),
-                            selected: selected,
-                            showCheckmark: false,
-                            onSelected: (_) =>
-                                ref.read(inboxProvider.notifier).setFilter(f),
-                          ),
-                        );
-                      }).toList(),
-                    ),
-                  ),
-                  Expanded(
-                    child: inbox.isLoading && inbox.conversations.isEmpty
-                        ? ListView.builder(
-                            padding: const EdgeInsets.all(16),
-                            itemCount: 5,
-                            itemBuilder: (_, _) => const Padding(
-                              padding: EdgeInsets.only(bottom: 12),
-                              child: SkeletonBox(
-                                height: 84,
-                                width: double.infinity,
-                              ),
-                            ),
-                          )
-                        : inbox.error != null && inbox.conversations.isEmpty
-                            ? ErrorStateView(
-                                message: inbox.error!,
-                                onRetry: () => ref
-                                    .read(inboxProvider.notifier)
-                                    .loadConversations(),
-                              )
-                            : inbox.conversations.isEmpty
-                                ? EmptyStateView(
-                                    icon: Icons.forum_outlined,
-                                    title: inbox.filter == InboxFilter.unread
-                                        ? 'No unread conversations'
-                                        : inbox.filter == InboxFilter.archived
-                                            ? 'No archived chats'
-                                            : 'No conversations yet',
-                                    subtitle:
-                                        'Tap "Message Vendor" on any Rent or Buy listing to start chatting.',
-                                    actionLabel: 'Browse Marketplace',
-                                    onAction: () => context.go('/home'),
-                                  )
-                                : RefreshIndicator(
-                                    color: palette.primaryGreen,
-                                    onRefresh: () => ref
-                                        .read(inboxProvider.notifier)
-                                        .loadConversations(),
-                                    child: ListView.separated(
-                                      padding: const EdgeInsets.fromLTRB(
-                                        16,
-                                        8,
-                                        16,
-                                        24,
-                                      ),
-                                      itemCount: inbox.conversations.length,
-                                      separatorBuilder: (_, _) =>
-                                          const SizedBox(height: 10),
-                                      itemBuilder: (context, index) {
-                                        final conv = inbox.conversations[index];
-                                        return _ConversationTile(
-                                          conv: conv,
-                                          onTap: () => context
-                                              .push('/messages/${conv.id}'),
-                                        );
-                                      },
-                                    ),
-                                  ),
-                  ),
-                ],
-              ),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final state = ref.watch(inboxProvider);
+    final palette = context.palette;
+
+    return Scaffold(
+      backgroundColor: palette.background,
+      appBar: AppBar(
+        title: const Text('Messages'),
+        actions: [
+          IconButton(
+            tooltip: 'Chat & Privacy Settings',
+            icon: const Icon(Icons.tune_rounded),
+            onPressed: () => context.push('/messages/settings'),
+          ),
+        ],
       ),
+      body: Column(
+        children: [
+          Padding(
+            padding: const EdgeInsets.fromLTRB(16, 8, 16, 10),
+            child: TextField(
+              controller: _searchCtrl,
+              onChanged: ref.read(inboxProvider.notifier).onSearchChanged,
+              decoration: InputDecoration(
+                hintText: 'Search conversations, vendors, or products...',
+                prefixIcon: const Icon(Icons.search_rounded),
+                suffixIcon: _searchCtrl.text.isNotEmpty
+                    ? IconButton(
+                        icon: const Icon(Icons.close_rounded),
+                        onPressed: () {
+                          _searchCtrl.clear();
+                          ref.read(inboxProvider.notifier).onSearchChanged('');
+                          setState(() {});
+                        },
+                      )
+                    : null,
+              ),
+            ),
+          ),
+          SizedBox(
+            height: 44,
+            child: ListView.separated(
+              scrollDirection: Axis.horizontal,
+              padding: const EdgeInsets.symmetric(horizontal: 16),
+              itemCount: InboxFilter.values.length,
+              separatorBuilder: (_, _) => const SizedBox(width: 8),
+              itemBuilder: (context, idx) {
+                final f = InboxFilter.values[idx];
+                final selected = state.filter == f;
+                return ChoiceChip(
+                  label: Text(
+                    f == InboxFilter.unread && state.unreadTotal > 0
+                        ? '${f.label} (${state.unreadTotal})'
+                        : f.label,
+                  ),
+                  selected: selected,
+                  selectedColor: palette.greenSoft,
+                  labelStyle: TextStyle(
+                    color: selected ? palette.primaryGreen : palette.secondaryText,
+                    fontWeight: selected ? FontWeight.w700 : FontWeight.w500,
+                  ),
+                  onSelected: (_) =>
+                      ref.read(inboxProvider.notifier).setFilter(f),
+                );
+              },
+            ),
+          ),
+          const SizedBox(height: 6),
+          Expanded(
+            child: RefreshIndicator(
+              onRefresh: () async {
+                await Future.wait([
+                  ref.read(inboxProvider.notifier).loadConversations(),
+                  ref.read(inboxProvider.notifier).refreshUnreadCount(),
+                ]);
+              },
+              child: _buildBody(state),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildBody(InboxState state) {
+    final palette = context.palette;
+
+    if (state.isLoading && state.conversations.isEmpty) {
+      return const Center(child: CircularProgressIndicator());
+    }
+    if (state.error != null && state.conversations.isEmpty) {
+      return ErrorStateView(
+        message: state.error!,
+        onRetry: () => ref.read(inboxProvider.notifier).loadConversations(),
+      );
+    }
+    if (state.conversations.isEmpty) {
+      return EmptyStateView(
+        icon: Icons.chat_bubble_outline_rounded,
+        title: 'No conversations found',
+        subtitle: state.filter == InboxFilter.archived
+            ? 'Archived vendor and buyer conversations appear here.'
+            : 'Open any product and tap Chat with Seller or Contact Owner to start.',
+      );
+    }
+
+    return ListView.separated(
+      padding: const EdgeInsets.fromLTRB(16, 4, 16, 24),
+      itemCount: state.conversations.length,
+      separatorBuilder: (_, _) => Divider(height: 1, color: palette.divider),
+      itemBuilder: (context, idx) {
+        final conv = state.conversations[idx];
+        return _ConversationTile(
+          conversation: conv,
+          onTap: () => context.push('/messages/${conv.id}'),
+          onLongPress: () => _showConversationActions(conv),
+        );
+      },
     );
   }
 }
 
 class _ConversationTile extends StatelessWidget {
   const _ConversationTile({
-    required this.conv,
+    required this.conversation,
     required this.onTap,
+    required this.onLongPress,
   });
 
-  final ConversationModel conv;
+  final ConversationModel conversation;
   final VoidCallback onTap;
+  final VoidCallback onLongPress;
 
   @override
   Widget build(BuildContext context) {
     final palette = context.palette;
-    final other = conv.otherParticipant;
-    final product = conv.product;
-    final hasUnread = conv.unreadCount > 0;
-    final isRent = product?.listingType == ListingType.rent;
+    final other = conversation.otherParticipant;
+    final prod = conversation.product;
+    final isUnread = conversation.unreadCount > 0 || conversation.markedUnread;
 
-    return Card(
-      clipBehavior: Clip.antiAlias,
-      child: InkWell(
-        onTap: onTap,
-        child: Padding(
-          padding: const EdgeInsets.all(12),
-          child: Row(
-            children: [
-              Stack(
-                children: [
-                  CircleAvatar(
-                    radius: 26,
-                    backgroundColor: palette.greenSoft,
-                    backgroundImage: other.avatarUrl != null &&
-                            other.avatarUrl!.isNotEmpty
-                        ? CachedNetworkImageProvider(other.avatarUrl!)
-                        : null,
-                    child: other.avatarUrl == null || other.avatarUrl!.isEmpty
-                        ? Text(
-                            other.fullName.isNotEmpty
-                                ? other.fullName[0].toUpperCase()
-                                : 'S',
-                            style: TextStyle(
-                              fontWeight: FontWeight.w700,
-                              color: palette.primaryGreen,
-                            ),
-                          )
-                        : null,
+    return InkWell(
+      onTap: onTap,
+      onLongPress: onLongPress,
+      borderRadius: BorderRadius.circular(14),
+      child: Container(
+        color: conversation.isPinned
+            ? palette.greenSoft.withValues(alpha: 0.35)
+            : null,
+        padding: const EdgeInsets.symmetric(vertical: 12, horizontal: 6),
+        child: Row(
+          children: [
+            Stack(
+              clipBehavior: Clip.none,
+              children: [
+                CircleAvatar(
+                  radius: 26,
+                  backgroundColor: palette.secondaryBackground,
+                  child: other.avatarUrl != null && other.avatarUrl!.isNotEmpty
+                      ? ClipOval(
+                          child: SizedBox(
+                            width: 52,
+                            height: 52,
+                            child: ShiromedaImage(source: other.avatarUrl),
+                          ),
+                        )
+                      : Text(
+                          other.fullName.isNotEmpty
+                              ? other.fullName[0].toUpperCase()
+                              : 'S',
+                          style: TextStyle(
+                            color: palette.primaryGreen,
+                            fontWeight: FontWeight.w700,
+                            fontSize: 18,
+                          ),
+                        ),
+                ),
+                if (other.isOnline)
+                  Positioned(
+                    right: 0,
+                    bottom: 0,
+                    child: Container(
+                      width: 13,
+                      height: 13,
+                      decoration: BoxDecoration(
+                        color: palette.success,
+                        shape: BoxShape.circle,
+                        border: Border.all(
+                          color: palette.background,
+                          width: 2,
+                        ),
+                      ),
+                    ),
                   ),
-                  if (other.isOnline)
-                    Positioned(
-                      right: 1,
-                      bottom: 1,
-                      child: Container(
-                        width: 12,
-                        height: 12,
-                        decoration: BoxDecoration(
-                          color: ShiromedaColors.success,
-                          shape: BoxShape.circle,
-                          border: Border.all(color: Colors.white, width: 2),
+              ],
+            ),
+            const SizedBox(width: 12),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Row(
+                    children: [
+                      if (conversation.isPinned) ...[
+                        Icon(
+                          Icons.push_pin_rounded,
+                          size: 14,
+                          color: palette.primaryGreen,
                         ),
-                      ),
-                    ),
-                ],
-              ),
-              const SizedBox(width: 12),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Row(
-                      children: [
-                        Expanded(
-                          child: Row(
-                            children: [
-                              Flexible(
-                                child: Text(
-                                  other.fullName,
-                                  maxLines: 1,
-                                  overflow: TextOverflow.ellipsis,
-                                  style: TextStyle(
-                                    fontWeight: hasUnread
-                                        ? FontWeight.w800
-                                        : FontWeight.w700,
-                                    fontSize: 14.5,
-                                  ),
-                                ),
-                              ),
-                              if (other.isVerified) ...[
-                                const SizedBox(width: 4),
-                                Icon(
-                                  Icons.verified_rounded,
-                                  size: 14,
-                                  color: palette.goldAccent,
-                                ),
-                              ],
-                              if (conv.muted) ...[
-                                const SizedBox(width: 4),
-                                Icon(
-                                  Icons.volume_off_rounded,
-                                  size: 14,
-                                  color: palette.secondaryText,
-                                ),
-                              ],
-                            ],
-                          ),
-                        ),
-                        if (conv.lastMessageAt != null)
-                          Text(
-                            Formatters.dateTimeShort(conv.lastMessageAt),
-                            style: TextStyle(
-                              fontSize: 11,
-                              color: hasUnread
-                                  ? palette.primaryGreen
-                                  : palette.secondaryText,
-                              fontWeight:
-                                  hasUnread ? FontWeight.w700 : FontWeight.w500,
-                            ),
-                          ),
+                        const SizedBox(width: 4),
                       ],
-                    ),
-                    if (product != null) ...[
-                      const SizedBox(height: 3),
-                      Row(
-                        children: [
-                          Container(
-                            padding: const EdgeInsets.symmetric(
-                              horizontal: 6,
-                              vertical: 1.5,
-                            ),
-                            decoration: BoxDecoration(
-                              color: isRent
-                                  ? ShiromedaColors.deepGreen
-                                  : ShiromedaColors.ethiopianGold,
-                              borderRadius: BorderRadius.circular(8),
-                            ),
-                            child: Text(
-                              isRent ? 'Rent' : 'Buy',
-                              style: const TextStyle(
-                                color: Colors.white,
-                                fontSize: 10,
-                                fontWeight: FontWeight.w700,
-                              ),
-                            ),
+                      Flexible(
+                        child: Text(
+                          other.fullName,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: TextStyle(
+                            fontSize: 15,
+                            fontWeight:
+                                isUnread ? FontWeight.w700 : FontWeight.w600,
+                            color: palette.primaryText,
                           ),
-                          const SizedBox(width: 6),
-                          Expanded(
-                            child: Text(
-                              product.title,
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
-                              style: TextStyle(
-                                fontSize: 12,
-                                fontWeight: FontWeight.w600,
-                                color: palette.primaryGreen,
-                              ),
-                            ),
-                          ),
-                        ],
+                        ),
                       ),
+                      if (other.isVerified) ...[
+                        const SizedBox(width: 4),
+                        Icon(
+                          Icons.verified_rounded,
+                          size: 15,
+                          color: palette.primaryGreen,
+                        ),
+                      ],
+                      if (conversation.muted) ...[
+                        const SizedBox(width: 4),
+                        Icon(
+                          Icons.volume_off_rounded,
+                          size: 14,
+                          color: palette.mutedText,
+                        ),
+                      ],
+                      const Spacer(),
+                      if (conversation.lastMessageAt != null)
+                        Text(
+                          _formatTime(conversation.lastMessageAt!),
+                          style: TextStyle(
+                            fontSize: 11.5,
+                            fontWeight:
+                                isUnread ? FontWeight.w700 : FontWeight.w400,
+                            color: isUnread
+                                ? palette.primaryGreen
+                                : palette.mutedText,
+                          ),
+                        ),
                     ],
+                  ),
+                  if (prod != null) ...[
                     const SizedBox(height: 4),
                     Row(
                       children: [
-                        Expanded(
+                        Container(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 7,
+                            vertical: 2,
+                          ),
+                          decoration: BoxDecoration(
+                            color: prod.listingType == ListingType.rent
+                                ? ShiromedaColors.deepGreen
+                                : ShiromedaColors.ethiopianGold,
+                            borderRadius: BorderRadius.circular(6),
+                          ),
                           child: Text(
-                            conv.lastMessageText ?? 'Start the conversation...',
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            style: TextStyle(
-                              fontSize: 12.5,
-                              color: hasUnread
-                                  ? palette.primaryText
-                                  : palette.secondaryText,
-                              fontWeight:
-                                  hasUnread ? FontWeight.w600 : FontWeight.w400,
+                            prod.listingType == ListingType.rent ? 'Rent' : 'Buy',
+                            style: const TextStyle(
+                              color: Colors.white,
+                              fontSize: 10,
+                              fontWeight: FontWeight.w700,
                             ),
                           ),
                         ),
-                        if (hasUnread)
-                          Container(
-                            margin: const EdgeInsets.only(left: 6),
-                            padding: const EdgeInsets.symmetric(
-                              horizontal: 7,
-                              vertical: 2,
-                            ),
-                            decoration: BoxDecoration(
-                              color: palette.primaryGreen,
-                              borderRadius: BorderRadius.circular(10),
-                            ),
-                            child: Text(
-                              '${conv.unreadCount}',
-                              style: const TextStyle(
-                                color: Colors.white,
-                                fontSize: 10.5,
-                                fontWeight: FontWeight.w700,
-                              ),
+                        const SizedBox(width: 6),
+                        Expanded(
+                          child: Text(
+                            '${prod.title} • ${Formatters.etb(prod.price, isRent: prod.listingType == ListingType.rent, rentPeriod: prod.rentPeriod)}',
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: TextStyle(
+                              fontSize: 12,
+                              color: palette.secondaryText,
+                              fontWeight: FontWeight.w500,
                             ),
                           ),
+                        ),
                       ],
                     ),
                   ],
+                  const SizedBox(height: 4),
+                  Row(
+                    children: [
+                      Expanded(
+                        child: Text(
+                          conversation.lastMessageText ??
+                              'Start the conversation...',
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: TextStyle(
+                            fontSize: 13,
+                            color: isUnread
+                                ? palette.primaryText
+                                : palette.secondaryText,
+                            fontWeight:
+                                isUnread ? FontWeight.w600 : FontWeight.w400,
+                          ),
+                        ),
+                      ),
+                      if (conversation.unreadCount > 0) ...[
+                        const SizedBox(width: 8),
+                        Container(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 7,
+                            vertical: 2,
+                          ),
+                          decoration: BoxDecoration(
+                            color: palette.primaryAction,
+                            borderRadius: BorderRadius.circular(10),
+                          ),
+                          child: Text(
+                            conversation.unreadCount > 99
+                                ? '99+'
+                                : '${conversation.unreadCount}',
+                            style: const TextStyle(
+                              color: Colors.white,
+                              fontSize: 11,
+                              fontWeight: FontWeight.w700,
+                            ),
+                          ),
+                        ),
+                      ] else if (conversation.markedUnread) ...[
+                        const SizedBox(width: 8),
+                        Container(
+                          width: 10,
+                          height: 10,
+                          decoration: BoxDecoration(
+                            color: palette.primaryAction,
+                            shape: BoxShape.circle,
+                          ),
+                        ),
+                      ],
+                    ],
+                  ),
+                ],
+              ),
+            ),
+            if (prod?.thumbnailUrl != null && prod!.thumbnailUrl!.isNotEmpty) ...[
+              const SizedBox(width: 8),
+              ClipRRect(
+                borderRadius: BorderRadius.circular(10),
+                child: SizedBox(
+                  width: 46,
+                  height: 46,
+                  child: ShiromedaImage(source: prod.thumbnailUrl),
                 ),
               ),
-              if (product?.thumbnailUrl != null &&
-                  product!.thumbnailUrl!.isNotEmpty) ...[
-                const SizedBox(width: 10),
-                ClipRRect(
-                  borderRadius: BorderRadius.circular(10),
-                  child: SizedBox(
-                    width: 48,
-                    height: 48,
-                    child: ShiromedaImage(
-                      source: product.thumbnailUrl!,
-                      fit: BoxFit.cover,
-                    ),
-                  ),
-                ),
-              ],
             ],
-          ),
+            IconButton(
+              padding: EdgeInsets.zero,
+              constraints: const BoxConstraints(minWidth: 28, minHeight: 28),
+              icon: Icon(
+                Icons.more_vert_rounded,
+                size: 18,
+                color: palette.mutedText,
+              ),
+              onPressed: onLongPress,
+            ),
+          ],
         ),
       ),
     );
+  }
+
+  String _formatTime(DateTime dt) {
+    final now = DateTime.now();
+    final diff = now.difference(dt);
+    if (diff.inDays == 0 && now.day == dt.day) {
+      final hh = dt.hour.toString().padLeft(2, '0');
+      final mm = dt.minute.toString().padLeft(2, '0');
+      return '$hh:$mm';
+    }
+    if (diff.inDays <= 1) return 'Yesterday';
+    return '${dt.month}/${dt.day}';
   }
 }

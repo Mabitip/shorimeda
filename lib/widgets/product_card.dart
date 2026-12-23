@@ -1,10 +1,8 @@
 import 'package:flutter/material.dart';
-import '../core/theme/shiromeda_colors.dart';
 import '../core/theme/shiromeda_palette.dart';
 import '../core/utils/formatters.dart';
 import '../models/product_model.dart';
 import 'shiromeda_image.dart';
-import 'tibeb_pattern.dart';
 
 class ProductCard extends StatelessWidget {
   const ProductCard({
@@ -28,8 +26,8 @@ class ProductCard extends StatelessWidget {
     final imageUrl = product.primaryImage;
 
     final borderAccent = isRent
-        ? ShiromedaColors.deepGreen.withValues(alpha: 0.22)
-        : ShiromedaColors.ethiopianGold.withValues(alpha: 0.34);
+        ? palette.primaryGreen.withValues(alpha: palette.isDark ? 0.45 : 0.24)
+        : palette.goldAccent.withValues(alpha: palette.isDark ? 0.45 : 0.36);
 
     return RepaintBoundary(
       child: Container(
@@ -37,13 +35,15 @@ class ProductCard extends StatelessWidget {
           color: palette.cardBackground,
           borderRadius: BorderRadius.circular(16),
           border: Border.all(color: borderAccent, width: 1.1),
-          boxShadow: [
-            BoxShadow(
-              color: ShiromedaColors.deepGreen.withValues(alpha: 0.06),
-              blurRadius: 12,
-              offset: const Offset(0, 4),
-            ),
-          ],
+          boxShadow: palette.isDark
+              ? null
+              : [
+                  BoxShadow(
+                    color: ShiromedaColors.deepGreen.withValues(alpha: 0.06),
+                    blurRadius: 12,
+                    offset: const Offset(0, 4),
+                  ),
+                ],
         ),
         clipBehavior: Clip.antiAlias,
         child: Material(
@@ -196,8 +196,8 @@ class ProductCard extends StatelessWidget {
                     ],
                   ),
                 ),
-                // Signature traditional woven Tibeb trim
-                const TibebWovenStrip(height: 3),
+                // Clean studio edge between photography and typography
+                Divider(height: 1, thickness: 0.7, color: palette.divider),
                 Expanded(
                   child: Padding(
                     padding: const EdgeInsets.fromLTRB(10, 8, 10, 9),
@@ -236,7 +236,9 @@ class ProductCard extends StatelessWidget {
                                       fontWeight: FontWeight.w800,
                                       color: isRent
                                           ? palette.primaryGreen
-                                          : ShiromedaColors.ethiopianGoldDark,
+                                          : (palette.isDark
+                                              ? palette.goldAccent
+                                              : ShiromedaColors.ethiopianGoldDark),
                                     ),
                                   ),
                                 ),
@@ -248,25 +250,24 @@ class ProductCard extends StatelessWidget {
                                       vertical: 2,
                                     ),
                                     decoration: BoxDecoration(
-                                      color: ShiromedaColors.ethiopianGoldSoft,
+                                      color: palette.warningSoft,
                                       borderRadius: BorderRadius.circular(8),
                                     ),
                                     child: Row(
                                       mainAxisSize: MainAxisSize.min,
                                       children: [
-                                        const Icon(
+                                        Icon(
                                           Icons.star_rounded,
                                           size: 12,
-                                          color: ShiromedaColors.ethiopianGold,
+                                          color: palette.goldAccent,
                                         ),
                                         const SizedBox(width: 2),
                                         Text(
                                           product.rating.toStringAsFixed(1),
-                                          style: const TextStyle(
+                                          style: TextStyle(
                                             fontSize: 11,
                                             fontWeight: FontWeight.w700,
-                                            color:
-                                                ShiromedaColors.ethiopianGoldDark,
+                                            color: palette.warning,
                                           ),
                                         ),
                                       ],

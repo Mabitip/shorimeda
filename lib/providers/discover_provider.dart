@@ -123,11 +123,12 @@ class DiscoverNotifier extends Notifier<DiscoverState> {
   Future<void> loadInitial() async {
     state = state.copyWith(isLoading: true, clearError: true);
     final repo = ref.read(productRepositoryProvider);
+    final productQuery = _buildQuery(page: 1);
     try {
       final results = await Future.wait([
         repo.fetchCategories(),
-        repo.fetchFeaturedCreators(),
-        repo.fetchProducts(_buildQuery(page: 1)),
+        _fetchCreatorsForQuery(productQuery),
+        repo.fetchProducts(productQuery),
       ]);
 
       final categories = results[0] as List<CategoryModel>;
@@ -145,6 +146,36 @@ class DiscoverNotifier extends Notifier<DiscoverState> {
     } on ApiException catch (e) {
       state = state.copyWith(isLoading: false, error: e.message);
     }
+  }
+
+  Future<List<CreatorSpotlight>> _fetchCreatorsForQuery(
+    ProductQuery query, {
+    int limit = 10,
+    CancelToken? cancelToken,
+  }) {
+    return ref.read(productRepositoryProvider).fetchFeaturedCreators(
+          listingType: query.listingType,
+          category: query.category,
+          occasion: query.occasion,
+          region: query.region,
+          location: query.location,
+          query: query.query,
+          limit: limit,
+          cancelToken: cancelToken,
+        );
+  }
+
+  Future<List<CreatorSpotlight>> fetchAllCreators({String? query}) {
+    final baseQuery = _buildQuery(page: 1);
+    return ref.read(productRepositoryProvider).fetchFeaturedCreators(
+          listingType: baseQuery.listingType,
+          category: baseQuery.category,
+          occasion: baseQuery.occasion,
+          region: baseQuery.region,
+          location: baseQuery.location,
+          query: query ?? baseQuery.query,
+          limit: 50,
+        );
   }
 
   ProductQuery _buildQuery({required int page}) {
@@ -168,15 +199,22 @@ class DiscoverNotifier extends Notifier<DiscoverState> {
     _activeCancel?.cancel();
     _activeCancel = CancelToken();
     state = state.copyWith(isLoading: true, clearError: true);
+    final query = _buildQuery(page: 1);
     try {
-      final res = await ref.read(productRepositoryProvider).fetchProducts(
-            _buildQuery(page: 1),
-            cancelToken: _activeCancel,
-          );
+      final results = await Future.wait([
+        ref.read(productRepositoryProvider).fetchProducts(
+              query,
+              cancelToken: _activeCancel,
+            ),
+        _fetchCreatorsForQuery(query, cancelToken: _activeCancel),
+      ]);
+      final res = results[0] as dynamic;
+      final creators = results[1] as List<CreatorSpotlight>;
       state = state.copyWith(
-        products: res.items,
+        products: List<ProductModel>.from(res.items as List),
+        creators: creators,
         page: 1,
-        hasMore: res.hasMore,
+        hasMore: res.hasMore as bool,
         isLoading: false,
       );
     } on ApiException catch (e) {
@@ -273,21 +311,41 @@ class DiscoverNotifier extends Notifier<DiscoverState> {
     state = state.copyWith(recentSearches: const []);
   }
 
-  Future<void> toggleFollowCreator(String creatorId) async {
+  Future<bool?> toggleFollowCreator(String creatorId) async {
     final previous = state.creators;
     state = state.copyWith(
       creators: previous
           .map(
             (c) => c.id == creatorId
-                ? c.copyWith(isFollowing: !c.isFollowing)
+                ? c.copyWith(
+                    isFollowing: !c.isFollowing,
+                    followersCount: c.isFollowing
+                        ? (c.followersCount > 0 ? c.followersCount - 1 : 0)
+                        : c.followersCount + 1,
+                  )
                 : c,
           )
           .toList(),
     );
     try {
-      await ref.read(productRepositoryProvider).toggleFollowCreator(creatorId);
+      final serverFollowing = await ref
+          .read(productRepositoryProvider)
+          .toggleFollowCreator(creatorId);
+      if (serverFollowing != null) {
+        state = state.copyWith(
+          creators: state.creators
+              .map(
+                (c) => c.id == creatorId
+                    ? c.copyWith(isFollowing: serverFollowing)
+                    : c,
+              )
+              .toList(),
+        );
+      }
+      return serverFollowing;
     } catch (_) {
       state = state.copyWith(creators: previous);
+      rethrow;
     }
   }
 }

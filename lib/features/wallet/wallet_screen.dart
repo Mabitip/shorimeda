@@ -1,7 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
-import '../../core/theme/shiromeda_colors.dart';
 import '../../core/theme/shiromeda_palette.dart';
 import '../../core/utils/formatters.dart';
 import '../../models/wallet_model.dart';
@@ -65,18 +64,17 @@ class _WalletScreenState extends ConsumerState<WalletScreen> {
                           margin: const EdgeInsets.only(bottom: 12),
                           padding: const EdgeInsets.all(12),
                           decoration: BoxDecoration(
-                            color: ShiromedaColors.ethiopianGoldSoft,
+                            color: palette.warningSoft,
                             borderRadius: BorderRadius.circular(14),
                             border: Border.all(
-                              color: ShiromedaColors.ethiopianGold
-                                  .withValues(alpha: 0.45),
+                              color: palette.warning.withValues(alpha: 0.45),
                             ),
                           ),
                           child: Row(
                             children: [
-                              const Icon(
+                              Icon(
                                 Icons.cloud_off_rounded,
-                                color: ShiromedaColors.ethiopianGoldDark,
+                                color: palette.warning,
                                 size: 18,
                               ),
                               const SizedBox(width: 8),
@@ -85,10 +83,10 @@ class _WalletScreenState extends ConsumerState<WalletScreen> {
                                   wallet.lastUpdated != null
                                       ? 'Offline cached balance • Last updated ${Formatters.dateTimeShort(wallet.lastUpdated)}. Connect online before spending or topping up.'
                                       : 'Offline cached balance. Connect online to verify balance.',
-                                  style: const TextStyle(
+                                  style: TextStyle(
                                     fontSize: 12,
                                     fontWeight: FontWeight.w600,
-                                    color: ShiromedaColors.ethiopianGoldDark,
+                                    color: palette.warning,
                                   ),
                                 ),
                               ),
@@ -96,11 +94,16 @@ class _WalletScreenState extends ConsumerState<WalletScreen> {
                           ),
                         ),
                       ],
-                      // Deep Green Hero Wallet Balance Card with white text & subtle gold details
+                      // Wallet Balance Card: Deep Green in Light Mode, Elevated Surface + Subtle Border in Dark Mode
                       Container(
                         decoration: BoxDecoration(
-                          color: ShiromedaColors.deepGreen,
+                          color: palette.isDark
+                              ? palette.elevatedSurface
+                              : ShiromedaColors.deepGreen,
                           borderRadius: BorderRadius.circular(18),
+                          border: palette.isDark
+                              ? Border.all(color: palette.border)
+                              : null,
                         ),
                         padding: const EdgeInsets.all(20),
                         child: Column(
@@ -221,28 +224,28 @@ class _WalletScreenState extends ConsumerState<WalletScreen> {
                       Container(
                         padding: const EdgeInsets.all(14),
                         decoration: BoxDecoration(
-                          color: ShiromedaColors.deepGreenSoft,
+                          color: palette.greenSoft,
                           borderRadius: BorderRadius.circular(14),
                           border: Border.all(
-                            color: ShiromedaColors.deepGreen.withValues(alpha: 0.18),
+                            color: palette.primaryGreen.withValues(alpha: 0.22),
                           ),
                         ),
-                        child: const Row(
+                        child: Row(
                           crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
                             Icon(
                               Icons.verified_user_outlined,
-                              color: ShiromedaColors.deepGreen,
+                              color: palette.primaryGreen,
                               size: 20,
                             ),
-                            SizedBox(width: 10),
+                            const SizedBox(width: 10),
                             Expanded(
                               child: Text(
                                 'How Wallet Top-Up Works: Send payment via an approved Ethiopian method, upload your receipt screenshot for automatic OCR detection, confirm your Transaction ID, and receive your ETB balance once verified by our finance team.',
                                 style: TextStyle(
                                   fontSize: 12.5,
                                   height: 1.4,
-                                  color: ShiromedaColors.deepGreen,
+                                  color: palette.primaryGreen,
                                 ),
                               ),
                             ),
@@ -306,11 +309,14 @@ class _StatChip extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final palette = context.palette;
     return Expanded(
       child: Container(
         padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
         decoration: BoxDecoration(
-          color: ShiromedaColors.deepGreenDark.withValues(alpha: 0.55),
+          color: palette.isDark
+              ? palette.cardBackground
+              : ShiromedaColors.deepGreenDark.withValues(alpha: 0.55),
           borderRadius: BorderRadius.circular(12),
         ),
         child: Column(
@@ -342,14 +348,15 @@ class WalletTransactionTile extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final palette = context.palette;
     final isCredit = tx.isCredit;
     final statusColor = switch (tx.status) {
-      WalletTransactionStatus.completed => ShiromedaColors.success,
+      WalletTransactionStatus.completed => palette.success,
       WalletTransactionStatus.failed ||
       WalletTransactionStatus.cancelled =>
-        ShiromedaColors.error,
-      WalletTransactionStatus.refunded => ShiromedaColors.info,
-      WalletTransactionStatus.pending => ShiromedaColors.ethiopianGoldDark,
+        palette.error,
+      WalletTransactionStatus.refunded => palette.info,
+      WalletTransactionStatus.pending => palette.warning,
     };
 
     return Card(
@@ -357,14 +364,10 @@ class WalletTransactionTile extends StatelessWidget {
       child: ListTile(
         onTap: () => context.push('/wallet/transactions/${tx.id}', extra: tx),
         leading: CircleAvatar(
-          backgroundColor: isCredit
-              ? ShiromedaColors.deepGreenSoft
-              : ShiromedaColors.ethiopianGoldSoft,
+          backgroundColor: isCredit ? palette.greenSoft : palette.warningSoft,
           child: Icon(
             isCredit ? Icons.arrow_downward_rounded : Icons.arrow_upward_rounded,
-            color: isCredit
-                ? ShiromedaColors.deepGreen
-                : ShiromedaColors.ethiopianGoldDark,
+            color: isCredit ? palette.primaryGreen : palette.warning,
           ),
         ),
         title: Text(
@@ -386,8 +389,8 @@ class WalletTransactionTile extends StatelessWidget {
               style: TextStyle(
                 fontWeight: FontWeight.w800,
                 color: isCredit
-                    ? ShiromedaColors.deepGreen
-                    : Theme.of(context).textTheme.bodyLarge?.color,
+                    ? palette.primaryGreen
+                    : palette.primaryText,
               ),
             ),
             const SizedBox(height: 3),
@@ -412,11 +415,12 @@ class _TopUpRequestCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final palette = context.palette;
     final statusColor = switch (req.verificationStatus) {
-      'APPROVED' => ShiromedaColors.success,
-      'REJECTED' || 'DUPLICATE_DETECTED' => ShiromedaColors.error,
-      'SUSPICIOUS' || 'OCR_FAILED' => ShiromedaColors.ethiopianGoldDark,
-      _ => ShiromedaColors.info,
+      'APPROVED' => palette.success,
+      'REJECTED' || 'DUPLICATE_DETECTED' => palette.error,
+      'SUSPICIOUS' || 'OCR_FAILED' => palette.warning,
+      _ => palette.info,
     };
 
     return Card(
@@ -473,9 +477,9 @@ class _TopUpRequestCard extends StatelessWidget {
               const SizedBox(height: 6),
               Text(
                 'Reason: ${req.rejectionReason}',
-                style: const TextStyle(
+                style: TextStyle(
                   fontSize: 12,
-                  color: ShiromedaColors.error,
+                  color: palette.error,
                   fontWeight: FontWeight.w600,
                 ),
               ),
@@ -484,9 +488,9 @@ class _TopUpRequestCard extends StatelessWidget {
               const SizedBox(height: 6),
               Text(
                 'Finance note: ${req.adminNote}',
-                style: const TextStyle(
+                style: TextStyle(
                   fontSize: 12,
-                  color: ShiromedaColors.deepGreen,
+                  color: palette.primaryGreen,
                 ),
               ),
             ],

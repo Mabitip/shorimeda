@@ -6,12 +6,12 @@ import 'package:go_router/go_router.dart';
 import 'package:share_plus/share_plus.dart';
 import 'package:url_launcher/url_launcher.dart';
 
-import '../../core/theme/shiromeda_colors.dart';
 import '../../core/theme/shiromeda_palette.dart';
 import '../../models/product_model.dart';
 import '../../providers/auth_provider.dart';
 import '../../providers/chat_provider.dart';
 import '../../providers/core_providers.dart';
+import '../../providers/discover_provider.dart';
 import '../../providers/wishlist_provider.dart';
 import '../settings/widgets/guest_login_prompt.dart';
 import '../../widgets/product_card.dart';
@@ -50,6 +50,14 @@ class _VendorStorefrontScreenState extends ConsumerState<VendorStorefrontScreen>
   void initState() {
     super.initState();
     _tabController = TabController(length: 4, vsync: this);
+    final knownCreator = ref
+        .read(discoverProvider)
+        .creators
+        .where((c) => c.id == widget.sellerId)
+        .firstOrNull;
+    if (knownCreator != null) {
+      _isFollowing = knownCreator.isFollowing;
+    }
     _load();
   }
 
@@ -241,7 +249,8 @@ class _VendorStorefrontScreenState extends ConsumerState<VendorStorefrontScreen>
     return Scaffold(
       backgroundColor: palette.secondaryBackground,
       appBar: AppBar(
-        backgroundColor: ShiromedaColors.deepGreen,
+        backgroundColor:
+            palette.isDark ? palette.elevatedSurface : ShiromedaColors.deepGreen,
         foregroundColor: Colors.white,
         elevation: 0,
         scrolledUnderElevation: 0,
@@ -283,7 +292,9 @@ class _VendorStorefrontScreenState extends ConsumerState<VendorStorefrontScreen>
                   Container(
                     height: 92,
                     width: double.infinity,
-                    color: ShiromedaColors.deepGreen,
+                    color: palette.isDark
+                        ? palette.elevatedSurface
+                        : ShiromedaColors.deepGreen,
                     child: const Stack(
                       fit: StackFit.expand,
                       children: [
@@ -311,13 +322,15 @@ class _VendorStorefrontScreenState extends ConsumerState<VendorStorefrontScreen>
                         color: palette.cardBackground,
                         borderRadius: BorderRadius.circular(20),
                         border: Border.all(color: palette.border),
-                        boxShadow: [
-                          BoxShadow(
-                            color: Colors.black.withValues(alpha: 0.05),
-                            blurRadius: 16,
-                            offset: const Offset(0, 6),
-                          ),
-                        ],
+                        boxShadow: palette.isDark
+                            ? null
+                            : [
+                                BoxShadow(
+                                  color: Colors.black.withValues(alpha: 0.05),
+                                  blurRadius: 16,
+                                  offset: const Offset(0, 6),
+                                ),
+                              ],
                       ),
                       padding: const EdgeInsets.all(16),
                       child: Column(
@@ -469,15 +482,14 @@ class _VendorStorefrontScreenState extends ConsumerState<VendorStorefrontScreen>
                                 label: rentListings.isNotEmpty
                                     ? 'Top Rated Renter'
                                     : 'Top Rated Seller',
-                                bgColor: ShiromedaColors.ethiopianGold
-                                    .withValues(alpha: 0.14),
-                                fgColor: const Color(0xFF8F610C),
+                                bgColor: palette.warningSoft,
+                                fgColor: palette.warning,
                               ),
                               _TrustBadgePill(
                                 icon: Icons.bolt_outlined,
                                 label: 'Fast Responder',
                                 bgColor: palette.greenSoft,
-                                fgColor: ShiromedaColors.deepGreen,
+                                fgColor: palette.primaryGreen,
                               ),
                               if (seller.isVerified)
                                 _TrustBadgePill(
@@ -545,17 +557,45 @@ class _VendorStorefrontScreenState extends ConsumerState<VendorStorefrontScreen>
                                       borderRadius: BorderRadius.circular(12),
                                     ),
                                   ),
-                                  onPressed: () {
-                                    setState(() => _isFollowing = !_isFollowing);
-                                    ScaffoldMessenger.of(context).showSnackBar(
-                                      SnackBar(
-                                        content: Text(
-                                          _isFollowing
-                                              ? 'Following ${seller.fullName}'
-                                              : 'Unfollowed ${seller.fullName}',
+                                  onPressed: () async {
+                                    if (!ref.read(authProvider).isAuthenticated) {
+                                      await GuestLoginPrompt.show(
+                                        context,
+                                        featureName: 'Follow Creator',
+                                      );
+                                      return;
+                                    }
+                                    final messenger = ScaffoldMessenger.of(context);
+                                    final previous = _isFollowing;
+                                    setState(() => _isFollowing = !previous);
+                                    try {
+                                      final serverFollowing = await ref
+                                          .read(discoverProvider.notifier)
+                                          .toggleFollowCreator(seller.id);
+                                      if (!mounted) return;
+                                      final effective =
+                                          serverFollowing ?? !previous;
+                                      setState(() => _isFollowing = effective);
+                                      messenger.showSnackBar(
+                                        SnackBar(
+                                          content: Text(
+                                            effective
+                                                ? 'Following ${seller.fullName}'
+                                                : 'Unfollowed ${seller.fullName}',
+                                          ),
                                         ),
-                                      ),
-                                    );
+                                      );
+                                    } catch (_) {
+                                      if (!mounted) return;
+                                      setState(() => _isFollowing = previous);
+                                      messenger.showSnackBar(
+                                        const SnackBar(
+                                          content: Text(
+                                            'Unable to update follow status right now.',
+                                          ),
+                                        ),
+                                      );
+                                    }
                                   },
                                   icon: Icon(
                                     _isFollowing

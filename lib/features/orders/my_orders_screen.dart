@@ -2,7 +2,7 @@ import 'package:cached_network_image/cached_network_image.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
-import '../../core/theme/shiromeda_colors.dart';
+import '../../core/theme/shiromeda_palette.dart';
 import '../../core/utils/formatters.dart';
 import '../../models/order_model.dart';
 import '../../providers/orders_provider.dart';
@@ -92,9 +92,9 @@ class _MyOrdersScreenState extends ConsumerState<MyOrdersScreen> {
           ),
           Expanded(
             child: state.isLoading && state.items.isEmpty
-                ? const Center(
+                ? Center(
                     child: CircularProgressIndicator(
-                      color: ShiromedaColors.deepGreen,
+                      color: context.palette.primaryGreen,
                     ),
                   )
                 : state.error != null && state.items.isEmpty
@@ -112,7 +112,7 @@ class _MyOrdersScreenState extends ConsumerState<MyOrdersScreen> {
                             onAction: () => context.go('/discover'),
                           )
                         : RefreshIndicator(
-                            color: ShiromedaColors.deepGreen,
+                            color: context.palette.primaryGreen,
                             onRefresh: () =>
                                 ref.read(ordersProvider.notifier).load(),
                             child: ListView.separated(
@@ -157,12 +157,12 @@ class _OrderCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final palette = context.palette;
     final statusColor = switch (order.status) {
-      OrderStatus.delivered => ShiromedaColors.success,
-      OrderStatus.cancelled => ShiromedaColors.error,
-      OrderStatus.shipped || OrderStatus.confirmed => ShiromedaColors.deepGreen,
-      OrderStatus.processing || OrderStatus.pending =>
-        ShiromedaColors.ethiopianGoldDark,
+      OrderStatus.delivered => palette.success,
+      OrderStatus.cancelled => palette.error,
+      OrderStatus.shipped || OrderStatus.confirmed => palette.primaryGreen,
+      OrderStatus.processing || OrderStatus.pending => palette.warning,
     };
 
     return Card(
@@ -184,7 +184,7 @@ class _OrderCard extends StatelessWidget {
                           fit: BoxFit.cover,
                         )
                       : Container(
-                          color: ShiromedaColors.surfaceAlt,
+                          color: palette.inputBackground,
                           child: const Icon(Icons.shopping_bag_outlined),
                         ),
                 ),

@@ -10,8 +10,11 @@ import '../features/discover/discover_screen.dart';
 import '../features/discover/search_screen.dart';
 import '../features/home/home_screen.dart';
 import '../features/notifications/notifications_screen.dart';
-import '../features/messages/screens/inbox_screen.dart';
+import '../features/messages/screens/blocked_users_screen.dart';
+import '../features/messages/screens/chat_settings_screen.dart';
 import '../features/messages/screens/chat_thread_screen.dart';
+import '../features/messages/screens/inbox_screen.dart';
+import '../features/messages/screens/saved_replies_screen.dart';
 import '../features/onboarding/onboarding_screen.dart';
 import '../features/orders/my_orders_screen.dart';
 import '../features/orders/order_detail_screen.dart';
@@ -305,6 +308,21 @@ final appRouterProvider = Provider<GoRouter>((ref) {
         path: '/messages',
         parentNavigatorKey: _rootNavigatorKey,
         builder: (_, _) => const InboxScreen(),
+      ),
+      GoRoute(
+        path: '/messages/settings',
+        parentNavigatorKey: _rootNavigatorKey,
+        builder: (_, _) => const ChatSettingsScreen(),
+      ),
+      GoRoute(
+        path: '/messages/blocked',
+        parentNavigatorKey: _rootNavigatorKey,
+        builder: (_, _) => const BlockedUsersScreen(),
+      ),
+      GoRoute(
+        path: '/messages/saved-replies',
+        parentNavigatorKey: _rootNavigatorKey,
+        builder: (_, _) => const SavedRepliesScreen(),
       ),
       GoRoute(
         path: '/messages/:id',

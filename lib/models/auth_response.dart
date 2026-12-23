@@ -12,6 +12,8 @@ class AuthResponse {
     this.otpReference,
     this.resetToken,
     this.message,
+    this.isNewUser = false,
+    this.linkedExistingAccount = false,
   });
 
   final String accessToken;
@@ -21,6 +23,8 @@ class AuthResponse {
   final String? otpReference;
   final String? resetToken;
   final String? message;
+  final bool isNewUser;
+  final bool linkedExistingAccount;
 
   factory AuthResponse.fromJson(Map<String, dynamic> raw) {
     final json = JsonHelpers.unwrapData(raw);
@@ -33,6 +37,11 @@ class AuthResponse {
       otpReference: JsonHelpers.strOrNull(json, ['otpReference', 'otp_reference']),
       resetToken: JsonHelpers.strOrNull(json, ['resetToken', 'reset_token']),
       message: JsonHelpers.strOrNull(json, ['message']),
+      isNewUser: JsonHelpers.boolean(json, ['isNewUser', 'is_new_user']),
+      linkedExistingAccount: JsonHelpers.boolean(
+        json,
+        ['linkedExistingAccount', 'linked_existing_account'],
+      ),
     );
   }
 }

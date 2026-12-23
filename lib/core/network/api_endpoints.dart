@@ -4,6 +4,8 @@ abstract final class ApiEndpoints {
   // Auth & Session
   static const String register = '/api/auth/register';
   static const String login = '/api/auth/login';
+  static const String googleLogin = '/api/auth/google';
+  static const String authMe = '/api/auth/me';
   static const String logout = '/api/auth/logout';
   static const String refreshToken = '/api/auth/refresh';
   static const String forgotPassword = '/api/auth/forgot-password';
@@ -98,14 +100,27 @@ abstract final class ApiEndpoints {
   // Buyer/Renter-to-Vendor Messaging
   static const String conversations = '/api/conversations';
   static String conversationDetail(String id) => '/api/conversations/$id';
+  static String conversationEvents(String id) => '/api/conversations/$id/events';
   static String conversationMessages(String id) =>
       '/api/conversations/$id/messages';
+  static String conversationMessageDetail(String convId, String msgId) =>
+      '/api/conversations/$convId/messages/$msgId';
   static String deleteConversationMessage(String convId, String msgId) =>
       '/api/conversations/$convId/messages/$msgId';
+  static String conversationMessageReactions(String convId, String msgId) =>
+      '/api/conversations/$convId/messages/$msgId/reactions';
+  static String conversationMessageForward(String convId, String msgId) =>
+      '/api/conversations/$convId/messages/$msgId/forward';
   static String markConversationRead(String id) => '/api/conversations/$id/read';
   static String reportConversation(String id) => '/api/conversations/$id/report';
   static const String unreadMessageCount = '/api/messages/unread-count';
   static const String uploadChatImages = '/api/messages/upload';
+  static const String uploadChatAttachments = '/api/chat/attachments';
+  static const String chatSavedReplies = '/api/chat/saved-replies';
+  static String deleteChatSavedReply(String id) => '/api/chat/saved-replies/$id';
+  static const String chatPrivacy = '/api/chat/privacy';
+  static const String chatBlockedUsers = '/api/chat/blocked-users';
+  static String chatBlockUser(String userId) => '/api/chat/users/$userId/block';
 
   // Advertisements
   static const String advertisements = '/api/advertisements';

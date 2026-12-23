@@ -1,5 +1,4 @@
 import 'package:flutter/material.dart';
-import '../core/theme/shiromeda_colors.dart';
 import '../core/theme/shiromeda_palette.dart';
 
 /// Authentic Ethiopian geometric Tibeb diamond & cross-stitch pattern motif

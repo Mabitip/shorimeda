@@ -1,6 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import '../../core/theme/shiromeda_colors.dart';
+import '../../core/theme/shiromeda_palette.dart';
 import '../../core/utils/formatters.dart';
 import '../../models/wallet_model.dart';
 import '../../providers/wallet_provider.dart';
@@ -98,13 +98,13 @@ class _TransactionHistoryScreenState
             Container(
               width: double.infinity,
               padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
-              color: ShiromedaColors.deepGreenSoft,
+              color: context.palette.greenSoft,
               child: Text(
                 'Filtered: ${Formatters.dateShort(wallet.dateRangeFilter!.start)} – ${Formatters.dateShort(wallet.dateRangeFilter!.end)}',
-                style: const TextStyle(
+                style: TextStyle(
                   fontSize: 12.5,
                   fontWeight: FontWeight.w600,
-                  color: ShiromedaColors.deepGreen,
+                  color: context.palette.primaryGreen,
                 ),
               ),
             ),

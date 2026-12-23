@@ -3,7 +3,6 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import '../../config/api_config.dart';
 import '../../core/localization/app_localizations.dart';
-import '../../core/theme/shiromeda_colors.dart';
 import '../../core/theme/shiromeda_palette.dart';
 import '../../models/banner_model.dart';
 import '../../models/category_model.dart';
@@ -24,6 +23,7 @@ import '../../widgets/state_views.dart';
 import '../../widgets/tibeb_mode_selector.dart';
 import '../../widgets/tibeb_pattern.dart';
 import '../settings/widgets/guest_login_prompt.dart';
+import '../shell/main_shell.dart';
 
 class HomeScreen extends ConsumerStatefulWidget {
   const HomeScreen({super.key});
@@ -100,173 +100,263 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
           child: CustomScrollView(
             controller: _scrollController,
             slivers: [
-              // Clean White Brand Header
+              // Clean Brand Header with Centered Location & Messages/Notifications
               SliverAppBar(
-              floating: true,
-              snap: true,
-              titleSpacing: 16,
-              title: const ShiromedaLogo(size: 30, wordmarkSize: 20),
-              actions: [
-                TextButton.icon(
-                  onPressed: () => _pickCity(context, city),
-                  icon: Icon(
-                    Icons.location_on_outlined,
-                    size: 16,
-                    color: palette.primaryGreen,
-                  ),
-                  label: Text(
-                    city,
-                    style: TextStyle(
-                      fontSize: 12.5,
-                      fontWeight: FontWeight.w600,
-                      color: palette.primaryText,
-                    ),
-                  ),
-                ),
-                Stack(
+                floating: true,
+                snap: true,
+                automaticallyImplyLeading: false,
+                titleSpacing: 8,
+                title: Row(
                   children: [
                     IconButton(
-                      tooltip: 'Messages',
-                      icon: const Icon(Icons.chat_bubble_outline_rounded),
-                      onPressed: () {
-                        if (!ref.read(authProvider).isAuthenticated) {
-                          GuestLoginPrompt.show(
-                            context,
-                            featureName: 'Messages',
+                      tooltip: 'Menu',
+                      visualDensity: VisualDensity.compact,
+                      padding: EdgeInsets.zero,
+                      constraints: const BoxConstraints(
+                        minWidth: 34,
+                        minHeight: 34,
+                      ),
+                      icon: const Icon(Icons.menu_rounded),
+                      onPressed: () => openShiromedaDrawer(context),
+                    ),
+                    const SizedBox(width: 2),
+                    const ShiromedaLogo(size: 26, wordmarkSize: 18),
+                    const SizedBox(width: 6),
+                    Expanded(
+                      child: Center(
+                        child: InkWell(
+                          borderRadius: BorderRadius.circular(10),
+                          onTap: () => _pickCity(context, city),
+                          child: Padding(
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 6,
+                              vertical: 4,
+                            ),
+                            child: Row(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                Icon(
+                                  Icons.location_on_outlined,
+                                  size: 16,
+                                  color: palette.secondaryText,
+                                ),
+                                const SizedBox(width: 3),
+                                Flexible(
+                                  child: Column(
+                                    crossAxisAlignment: CrossAxisAlignment.start,
+                                    mainAxisSize: MainAxisSize.min,
+                                    children: [
+                                      Row(
+                                        mainAxisSize: MainAxisSize.min,
+                                        children: [
+                                          Flexible(
+                                            child: Text(
+                                              city,
+                                              maxLines: 1,
+                                              overflow: TextOverflow.ellipsis,
+                                              style: TextStyle(
+                                                fontSize: 13,
+                                                fontWeight: FontWeight.w700,
+                                                color: palette.primaryText,
+                                              ),
+                                            ),
+                                          ),
+                                          Icon(
+                                            Icons.keyboard_arrow_down_rounded,
+                                            size: 16,
+                                            color: palette.secondaryText,
+                                          ),
+                                        ],
+                                      ),
+                                      Text(
+                                        'Ethiopia',
+                                        style: TextStyle(
+                                          fontSize: 10.5,
+                                          color: palette.secondaryText,
+                                          fontWeight: FontWeight.w500,
+                                        ),
+                                      ),
+                                    ],
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+                actions: [
+                  Stack(
+                    children: [
+                      IconButton(
+                        tooltip: 'Messages',
+                        icon: const Icon(Icons.chat_bubble_outline_rounded),
+                        onPressed: () {
+                          if (!ref.read(authProvider).isAuthenticated) {
+                            GuestLoginPrompt.show(
+                              context,
+                              featureName: 'Messages',
+                            );
+                            return;
+                          }
+                          context.push('/messages');
+                        },
+                      ),
+                      if (unreadMessages > 0)
+                        Positioned(
+                          right: 8,
+                          top: 8,
+                          child: Container(
+                            padding: const EdgeInsets.all(4),
+                            decoration: BoxDecoration(
+                              color: palette.primaryGreen,
+                              shape: BoxShape.circle,
+                            ),
+                            child: Text(
+                              unreadMessages > 9 ? '9+' : '$unreadMessages',
+                              style: const TextStyle(
+                                fontSize: 10,
+                                fontWeight: FontWeight.w700,
+                                color: ShiromedaColors.white,
+                              ),
+                            ),
+                          ),
+                        ),
+                    ],
+                  ),
+                  Stack(
+                    children: [
+                      IconButton(
+                        icon: const Icon(Icons.notifications_none_rounded),
+                        onPressed: () => context.push('/notifications'),
+                      ),
+                      if (unreadCount > 0)
+                        Positioned(
+                          right: 9,
+                          top: 9,
+                          child: Container(
+                            padding: const EdgeInsets.all(4),
+                            decoration: BoxDecoration(
+                              color: palette.goldAccent,
+                              shape: BoxShape.circle,
+                            ),
+                            child: Text(
+                              unreadCount > 9 ? '9+' : '$unreadCount',
+                              style: const TextStyle(
+                                fontSize: 10,
+                                fontWeight: FontWeight.w700,
+                                color: ShiromedaColors.white,
+                              ),
+                            ),
+                          ),
+                        ),
+                    ],
+                  ),
+                  const SizedBox(width: 4),
+                ],
+              ),
+
+              // Sleek Rent / Buy Selector + Explore All
+              SliverToBoxAdapter(
+                child: Padding(
+                  padding: const EdgeInsets.fromLTRB(16, 12, 16, 4),
+                  child: TibebModeBar(
+                    isRentSelected: home.selectedMode == ListingType.rent,
+                    onSelectRent: () =>
+                        ref.read(homeProvider.notifier).setMode(ListingType.rent),
+                    onSelectBuy: () =>
+                        ref.read(homeProvider.notifier).setMode(ListingType.buy),
+                    onExploreAll: () {
+                      ref.read(discoverProvider.notifier).applyFilters(
+                            clearListingType: true,
+                            clearCategory: true,
                           );
-                          return;
-                        }
-                        context.push('/messages');
-                      },
-                    ),
-                    if (unreadMessages > 0)
-                      Positioned(
-                        right: 8,
-                        top: 8,
-                        child: Container(
-                          padding: const EdgeInsets.all(4),
-                          decoration: BoxDecoration(
-                            color: palette.primaryGreen,
-                            shape: BoxShape.circle,
-                          ),
-                          child: Text(
-                            unreadMessages > 9 ? '9+' : '$unreadMessages',
-                            style: const TextStyle(
-                              fontSize: 10,
-                              fontWeight: FontWeight.w700,
-                              color: ShiromedaColors.white,
-                            ),
-                          ),
-                        ),
-                      ),
-                  ],
-                ),
-                Stack(
-                  children: [
-                    IconButton(
-                      icon: const Icon(Icons.notifications_none_rounded),
-                      onPressed: () => context.push('/notifications'),
-                    ),
-                    if (unreadCount > 0)
-                      Positioned(
-                        right: 9,
-                        top: 9,
-                        child: Container(
-                          padding: const EdgeInsets.all(4),
-                          decoration: BoxDecoration(
-                            color: palette.goldAccent,
-                            shape: BoxShape.circle,
-                          ),
-                          child: Text(
-                            unreadCount > 9 ? '9+' : '$unreadCount',
-                            style: const TextStyle(
-                              fontSize: 10,
-                              fontWeight: FontWeight.w700,
-                              color: ShiromedaColors.white,
-                            ),
-                          ),
-                        ),
-                      ),
-                  ],
-                ),
-                const SizedBox(width: 4),
-              ],
-            ),
-            const SliverToBoxAdapter(child: TibebWovenStrip(height: 5)),
-
-            // Traditional Ethiopian Tibeb Rent / Buy Selector + Explore All
-            SliverToBoxAdapter(
-              child: Padding(
-                padding: const EdgeInsets.fromLTRB(16, 12, 16, 4),
-                child: TibebModeBar(
-                  isRentSelected: home.selectedMode == ListingType.rent,
-                  onSelectRent: () =>
-                      ref.read(homeProvider.notifier).setMode(ListingType.rent),
-                  onSelectBuy: () =>
-                      ref.read(homeProvider.notifier).setMode(ListingType.buy),
-                  onExploreAll: () {
-                    ref.read(discoverProvider.notifier).applyFilters(
-                          clearListingType: true,
-                          clearCategory: true,
-                        );
-                    context.go('/discover');
-                  },
-                ),
-              ),
-            ),
-
-            // Search Bar (defaults search to current Rent or Buy mode)
-            SliverToBoxAdapter(
-              child: Padding(
-                padding: const EdgeInsets.fromLTRB(16, 10, 16, 14),
-                child: InkWell(
-                  borderRadius: BorderRadius.circular(12),
-                  onTap: () {
-                    ref.read(discoverProvider.notifier).applyFilters(
-                          listingType: home.selectedMode,
-                        );
-                    context.push('/search');
-                  },
-                  child: Container(
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 14,
-                      vertical: 13,
-                    ),
-                    decoration: BoxDecoration(
-                      color: palette.inputBackground,
-                      borderRadius: BorderRadius.circular(12),
-                      border: Border.all(color: palette.border),
-                    ),
-                    child: Row(
-                      children: [
-                        Icon(
-                          Icons.search_rounded,
-                          color: palette.secondaryText,
-                          size: 20,
-                        ),
-                        const SizedBox(width: 10),
-                        Expanded(
-                          child: Text(
-                            strings.searchHint,
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            style: TextStyle(
-                              color: palette.secondaryText,
-                              fontSize: 14,
-                            ),
-                          ),
-                        ),
-                        Icon(
-                          Icons.tune_rounded,
-                          color: palette.primaryGreen,
-                          size: 20,
-                        ),
-                      ],
-                    ),
+                      context.go('/discover');
+                    },
                   ),
                 ),
               ),
-            ),
+
+              // Search Input + Dedicated Square Filter Button
+              SliverToBoxAdapter(
+                child: Padding(
+                  padding: const EdgeInsets.fromLTRB(16, 10, 16, 8),
+                  child: Row(
+                    children: [
+                      Expanded(
+                        child: InkWell(
+                          borderRadius: BorderRadius.circular(14),
+                          onTap: () {
+                            ref.read(discoverProvider.notifier).applyFilters(
+                                  listingType: home.selectedMode,
+                                );
+                            context.push('/search');
+                          },
+                          child: Container(
+                            height: 46,
+                            padding: const EdgeInsets.symmetric(horizontal: 14),
+                            decoration: BoxDecoration(
+                              color: palette.cardBackground,
+                              borderRadius: BorderRadius.circular(14),
+                              border: Border.all(color: palette.border),
+                            ),
+                            child: Row(
+                              children: [
+                                Icon(
+                                  Icons.search_rounded,
+                                  color: palette.secondaryText,
+                                  size: 20,
+                                ),
+                                const SizedBox(width: 10),
+                                Expanded(
+                                  child: Text(
+                                    strings.searchHint,
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
+                                    style: TextStyle(
+                                      color: palette.secondaryText,
+                                      fontSize: 13.5,
+                                    ),
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                        ),
+                      ),
+                      const SizedBox(width: 10),
+                      Material(
+                        color: palette.cardBackground,
+                        borderRadius: BorderRadius.circular(14),
+                        child: InkWell(
+                          borderRadius: BorderRadius.circular(14),
+                          onTap: () {
+                            ref.read(discoverProvider.notifier).applyFilters(
+                                  listingType: home.selectedMode,
+                                );
+                            context.go('/discover');
+                          },
+                          child: Container(
+                            width: 46,
+                            height: 46,
+                            decoration: BoxDecoration(
+                              borderRadius: BorderRadius.circular(14),
+                              border: Border.all(color: palette.border),
+                            ),
+                            child: Icon(
+                              Icons.tune_rounded,
+                              color: palette.primaryText,
+                              size: 20,
+                            ),
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
 
             // Promotional Banner Carousel (Dynamic Admin Ads with graceful fallback)
             SliverToBoxAdapter(
@@ -306,27 +396,21 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
               ),
             ),
 
-            // Popular Categories
+            // Popular Cultural Collections (Circular Thumbnail Pills)
             SliverToBoxAdapter(
               child: Padding(
-                padding: const EdgeInsets.fromLTRB(16, 20, 16, 10),
+                padding: const EdgeInsets.fromLTRB(16, 16, 16, 10),
                 child: Row(
                   mainAxisAlignment: MainAxisAlignment.spaceBetween,
                   children: [
-                    Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text(
-                          'Cultural Collections',
-                          style: Theme.of(context).textTheme.titleLarge,
-                        ),
-                        const SizedBox(height: 4),
-                        const TibebAccentBar(),
-                      ],
+                    Text(
+                      'Cultural Collections',
+                      style: Theme.of(context).textTheme.titleLarge,
                     ),
-                    TextButton(
+                    TextButton.icon(
                       onPressed: () => context.go('/discover'),
-                      child: const Text('See All'),
+                      icon: const Text('See All'),
+                      label: const Icon(Icons.arrow_forward_rounded, size: 16),
                     ),
                   ],
                 ),
@@ -335,7 +419,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
 
             SliverToBoxAdapter(
               child: SizedBox(
-                height: 44,
+                height: 48,
                 child: ListView.separated(
                   padding: const EdgeInsets.symmetric(horizontal: 16),
                   scrollDirection: Axis.horizontal,
@@ -343,14 +427,63 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
                   separatorBuilder: (_, _) => const SizedBox(width: 8),
                   itemBuilder: (context, index) {
                     final cat = categories[index];
-                    return ActionChip(
-                      label: Text(cat.name),
-                      onPressed: () {
+                    return InkWell(
+                      borderRadius: BorderRadius.circular(24),
+                      onTap: () {
                         ref
                             .read(discoverProvider.notifier)
                             .applyFilters(category: cat.id);
                         context.go('/discover');
                       },
+                      child: Container(
+                        padding: const EdgeInsets.fromLTRB(6, 5, 12, 5),
+                        decoration: BoxDecoration(
+                          color: palette.cardBackground,
+                          borderRadius: BorderRadius.circular(24),
+                          border: Border.all(color: palette.border),
+                        ),
+                        child: Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            ClipOval(
+                              child: SizedBox(
+                                width: 32,
+                                height: 32,
+                                child: cat.imageUrl != null &&
+                                        cat.imageUrl!.isNotEmpty
+                                    ? ShiromedaImage(
+                                        source: cat.imageUrl!,
+                                        fit: BoxFit.cover,
+                                        memCacheWidth: 96,
+                                      )
+                                    : Container(
+                                        color: palette.greenSoft,
+                                        child: Icon(
+                                          Icons.checkroom_rounded,
+                                          size: 16,
+                                          color: palette.primaryGreen,
+                                        ),
+                                      ),
+                              ),
+                            ),
+                            const SizedBox(width: 8),
+                            ConstrainedBox(
+                              constraints: const BoxConstraints(maxWidth: 112),
+                              child: Text(
+                                cat.name,
+                                maxLines: 2,
+                                overflow: TextOverflow.ellipsis,
+                                style: TextStyle(
+                                  fontSize: 11.5,
+                                  fontWeight: FontWeight.w600,
+                                  height: 1.15,
+                                  color: palette.primaryText,
+                                ),
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
                     );
                   },
                 ),
@@ -427,22 +560,15 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
               // Main 2-column infinite-scroll marketplace grid
               SliverToBoxAdapter(
                 child: Padding(
-                  padding: const EdgeInsets.fromLTRB(16, 22, 16, 12),
+                  padding: const EdgeInsets.fromLTRB(16, 20, 16, 10),
                   child: Row(
                     mainAxisAlignment: MainAxisAlignment.spaceBetween,
                     children: [
-                      Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Text(
-                            home.selectedMode == ListingType.rent
-                                ? 'Available Cultural Rentals'
-                                : 'Habesha Items for Sale',
-                            style: Theme.of(context).textTheme.titleLarge,
-                          ),
-                          const SizedBox(height: 4),
-                          const TibebAccentBar(),
-                        ],
+                      Text(
+                        home.selectedMode == ListingType.rent
+                            ? 'Available Cultural Rentals'
+                            : 'Habesha Items for Sale',
+                        style: Theme.of(context).textTheme.titleLarge,
                       ),
                     ],
                   ),
@@ -525,14 +651,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
       SliverToBoxAdapter(
         child: Padding(
           padding: const EdgeInsets.fromLTRB(16, 20, 16, 10),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text(title, style: Theme.of(context).textTheme.titleLarge),
-              const SizedBox(height: 4),
-              const TibebAccentBar(),
-            ],
-          ),
+          child: Text(title, style: Theme.of(context).textTheme.titleLarge),
         ),
       ),
       SliverToBoxAdapter(
@@ -824,8 +943,8 @@ class _BannerCarousel extends StatelessWidget {
                 height: 6,
                 decoration: BoxDecoration(
                   color: currentIndex == i
-                      ? ShiromedaColors.deepGreen
-                      : ShiromedaColors.border,
+                      ? context.palette.primaryGreen
+                      : context.palette.border,
                   borderRadius: BorderRadius.circular(3),
                 ),
               ),

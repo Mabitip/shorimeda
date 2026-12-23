@@ -67,6 +67,31 @@ class AuthRepository {
     return auth;
   }
 
+  Future<AuthResponse> signInWithGoogle({
+    required String idToken,
+    bool confirmLink = false,
+  }) async {
+    final res = await _api.post<Map<String, dynamic>>(
+      ApiEndpoints.googleLogin,
+      skipAuth: true,
+      data: {
+        'idToken': idToken,
+        if (confirmLink) 'confirmLink': true,
+      },
+    );
+    final auth = AuthResponse.fromJson(res.data ?? const {});
+    if (auth.accessToken.isNotEmpty) {
+      await _tokenStorage.saveTokens(
+        accessToken: auth.accessToken,
+        refreshToken: auth.refreshToken,
+      );
+      if (auth.user != null) {
+        await _cache.cacheUser(auth.user!.toJson());
+      }
+    }
+    return auth;
+  }
+
   Future<AuthResponse> register({
     required String fullName,
     required String phone,

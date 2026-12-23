@@ -2,7 +2,7 @@ import 'dart:io';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../core/network/api_exception.dart';
-import '../../../core/theme/shiromeda_colors.dart';
+import '../../../core/theme/shiromeda_palette.dart';
 import '../../../models/product_model.dart';
 import '../../../providers/core_providers.dart';
 import '../../../providers/profile_provider.dart';
@@ -173,13 +173,13 @@ class _EditProductScreenState extends ConsumerState<EditProductScreen> {
                 margin: const EdgeInsets.only(bottom: 14),
                 padding: const EdgeInsets.all(12),
                 decoration: BoxDecoration(
-                  color: ShiromedaColors.errorSoft,
+                  color: context.palette.errorSoft,
                   borderRadius: BorderRadius.circular(12),
                 ),
                 child: Text(
                   'Rejection reason: ${product.rejectionReason!}\nFix the issue below and resubmit for review.',
-                  style: const TextStyle(
-                    color: ShiromedaColors.error,
+                  style: TextStyle(
+                    color: context.palette.error,
                     fontSize: 12.5,
                     fontWeight: FontWeight.w600,
                   ),

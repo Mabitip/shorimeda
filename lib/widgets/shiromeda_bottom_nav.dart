@@ -1,8 +1,6 @@
 import 'package:flutter/material.dart';
 import '../core/localization/app_localizations.dart';
-import '../core/theme/shiromeda_colors.dart';
 import '../core/theme/shiromeda_palette.dart';
-import 'tibeb_pattern.dart';
 
 /// Cultural 5-slot bottom navigation bar framed with a subtle Ethiopian Tibeb
 /// weave trim and an accented Sell CTA button.
@@ -26,108 +24,112 @@ class ShiromedaBottomNav extends StatelessWidget {
 
     return Container(
       decoration: BoxDecoration(
-        color: palette.background,
-        boxShadow: [
-          BoxShadow(
-            color: Colors.black.withValues(alpha: 0.05),
-            blurRadius: 12,
-            offset: const Offset(0, -3),
-          ),
-        ],
+        color: palette.isDark ? palette.elevatedSurface : palette.background,
+        border: Border(
+          top: BorderSide(color: palette.divider, width: 1),
+        ),
+        boxShadow: palette.isDark
+            ? null
+            : [
+                BoxShadow(
+                  color: Colors.black.withValues(alpha: 0.04),
+                  blurRadius: 10,
+                  offset: const Offset(0, -2),
+                ),
+              ],
       ),
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          const TibebWovenStrip(height: 3.5),
-          SafeArea(
-            top: false,
-            child: SizedBox(
-              height: 64,
-              child: Row(
-                mainAxisAlignment: MainAxisAlignment.spaceAround,
-                children: [
-                  _NavItem(
-                    icon: Icons.home_outlined,
-                    activeIcon: Icons.home_rounded,
-                    label: strings.navHome,
-                    isActive: currentIndex == 0,
-                    onTap: () => onTabSelected(0),
-                  ),
-                  _NavItem(
-                    icon: Icons.grid_view_outlined,
-                    activeIcon: Icons.grid_view_rounded,
-                    label: strings.navDiscover,
-                    isActive: currentIndex == 1,
-                    onTap: () => onTabSelected(1),
-                  ),
-                  Expanded(
-                    child: InkWell(
-                      onTap: onSellPressed,
-                      child: Column(
-                        mainAxisAlignment: MainAxisAlignment.center,
-                        children: [
-                          Container(
-                            width: 40,
-                            height: 40,
-                            decoration: BoxDecoration(
-                              gradient: const LinearGradient(
-                                colors: [
-                                  ShiromedaColors.ethiopianGold,
-                                  Color(0xFFC48617),
-                                ],
-                                begin: Alignment.topLeft,
-                                end: Alignment.bottomRight,
-                              ),
-                              shape: BoxShape.circle,
-                              boxShadow: [
-                                BoxShadow(
-                                  color: ShiromedaColors.ethiopianGold
-                                      .withValues(alpha: 0.32),
-                                  blurRadius: 8,
-                                  offset: const Offset(0, 3),
-                                ),
-                              ],
-                            ),
-                            child: const Icon(
-                              Icons.add_rounded,
-                              color: ShiromedaColors.white,
-                              size: 23,
-                            ),
-                          ),
-                          const SizedBox(height: 2),
-                          Text(
-                            strings.navSell,
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            style: TextStyle(
-                              fontSize: 11.5,
-                              fontWeight: FontWeight.w700,
-                              color: palette.primaryGreen,
-                            ),
-                          ),
-                        ],
-                      ),
-                    ),
-                  ),
-                  _NavItem(
-                    icon: Icons.favorite_border_rounded,
-                    activeIcon: Icons.favorite_rounded,
-                    label: strings.navSaved,
-                    isActive: currentIndex == 2,
-                    onTap: () => onTabSelected(2),
-                  ),
-                  _NavItem(
-                    icon: Icons.person_outline_rounded,
-                    activeIcon: Icons.person_rounded,
-                    label: strings.navAccount,
-                    isActive: currentIndex == 3,
-                    onTap: () => onTabSelected(3),
-                  ),
-                ],
+      child: SafeArea(
+        top: false,
+        child: SizedBox(
+          height: 66,
+          child: Row(
+            mainAxisAlignment: MainAxisAlignment.spaceAround,
+            children: [
+              _NavItem(
+                icon: Icons.home_outlined,
+                activeIcon: Icons.home_rounded,
+                label: strings.navHome,
+                isActive: currentIndex == 0,
+                onTap: () => onTabSelected(0),
               ),
-            ),
+              _NavItem(
+                icon: Icons.grid_view_outlined,
+                activeIcon: Icons.grid_view_rounded,
+                label: strings.navDiscover,
+                isActive: currentIndex == 1,
+                onTap: () => onTabSelected(1),
+              ),
+              Expanded(
+                child: InkWell(
+                  onTap: onSellPressed,
+                  child: Column(
+                    mainAxisAlignment: MainAxisAlignment.center,
+                    children: [
+                      Transform.translate(
+                        offset: const Offset(0, -8),
+                        child: Container(
+                          width: 44,
+                          height: 44,
+                          decoration: BoxDecoration(
+                            gradient: const LinearGradient(
+                              colors: [
+                                Color(0xFFE7AC36),
+                                ShiromedaColors.ethiopianGoldDark,
+                              ],
+                              begin: Alignment.topLeft,
+                              end: Alignment.bottomRight,
+                            ),
+                            shape: BoxShape.circle,
+                            boxShadow: [
+                              BoxShadow(
+                                color: ShiromedaColors.ethiopianGold
+                                    .withValues(alpha: 0.36),
+                                blurRadius: 10,
+                                offset: const Offset(0, 3),
+                              ),
+                            ],
+                          ),
+                          child: const Icon(
+                            Icons.add_rounded,
+                            color: ShiromedaColors.white,
+                            size: 25,
+                          ),
+                        ),
+                      ),
+                      Transform.translate(
+                        offset: const Offset(0, -6),
+                        child: Text(
+                          strings.navSell,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: TextStyle(
+                            fontSize: 11.5,
+                            fontWeight: FontWeight.w700,
+                            color: palette.secondaryText,
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+              _NavItem(
+                icon: Icons.favorite_border_rounded,
+                activeIcon: Icons.favorite_rounded,
+                label: strings.navSaved,
+                isActive: currentIndex == 2,
+                onTap: () => onTabSelected(2),
+              ),
+              _NavItem(
+                icon: Icons.person_outline_rounded,
+                activeIcon: Icons.person_rounded,
+                label: strings.navAccount,
+                isActive: currentIndex == 3,
+                onTap: () => onTabSelected(3),
+              ),
+            ],
           ),
-        ],
+        ),
       ),
     );
   }
@@ -151,7 +153,11 @@ class _NavItem extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final palette = context.palette;
-    final color = isActive ? palette.primaryGreen : palette.secondaryText;
+    final activeColor =
+        palette.isDark ? palette.primaryText : palette.primaryGreen;
+    final inactiveColor =
+        palette.isDark ? palette.mutedText : palette.secondaryText;
+    final color = isActive ? activeColor : inactiveColor;
 
     return Expanded(
       child: InkWell(
@@ -171,14 +177,14 @@ class _NavItem extends StatelessWidget {
                 color: color,
               ),
             ),
-            const SizedBox(height: 2),
+            const SizedBox(height: 3),
             AnimatedContainer(
               duration: const Duration(milliseconds: 200),
-              width: isActive ? 14 : 0,
-              height: 2.5,
+              width: isActive ? 5 : 0,
+              height: 5,
               decoration: BoxDecoration(
-                color: ShiromedaColors.ethiopianGold,
-                borderRadius: BorderRadius.circular(2),
+                color: palette.goldAccent,
+                shape: BoxShape.circle,
               ),
             ),
           ],

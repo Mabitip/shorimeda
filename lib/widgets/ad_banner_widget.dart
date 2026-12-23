@@ -1,7 +1,7 @@
 import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import '../core/theme/shiromeda_colors.dart';
+import '../core/theme/shiromeda_palette.dart';
 import '../models/advertisement_model.dart';
 import '../providers/advertisements_provider.dart';
 import 'shiromeda_image.dart';
@@ -34,12 +34,24 @@ class _AdBannerWidgetState extends ConsumerState<AdBannerWidget> {
 
   @override
   Widget build(BuildContext context) {
+    final palette = context.palette;
     final ad = widget.ad;
     final cfg = ad.designConfig;
-    final bg = AdDesignConfig.parseColor(cfg.backgroundColor, ShiromedaColors.deepGreen);
-    final fg = AdDesignConfig.parseColor(cfg.textColor, Colors.white);
-    final btnBg = AdDesignConfig.parseColor(cfg.buttonColor, ShiromedaColors.ethiopianGold);
-    final btnFg = AdDesignConfig.parseColor(cfg.buttonTextColor, const Color(0xFF1B1B1B));
+    final isLightPreset = cfg.presetTheme == 'elegant_white' ||
+        cfg.presetTheme == 'modern_minimal' ||
+        cfg.presetTheme == 'ethiopian_heritage';
+    final bg = palette.isDark && isLightPreset
+        ? palette.cardBackground
+        : AdDesignConfig.parseColor(cfg.backgroundColor, ShiromedaColors.deepGreen);
+    final fg = palette.isDark && isLightPreset
+        ? palette.primaryText
+        : AdDesignConfig.parseColor(cfg.textColor, Colors.white);
+    final btnBg = palette.isDark && isLightPreset
+        ? palette.primaryAction
+        : AdDesignConfig.parseColor(cfg.buttonColor, ShiromedaColors.ethiopianGold);
+    final btnFg = palette.isDark && isLightPreset
+        ? Colors.white
+        : AdDesignConfig.parseColor(cfg.buttonTextColor, const Color(0xFF1B1B1B));
 
     Widget content;
     switch (ad.displayStyle) {
@@ -89,7 +101,7 @@ class _AdBannerWidgetState extends ConsumerState<AdBannerWidget> {
       decoration: BoxDecoration(
         color: bg,
         borderRadius: BorderRadius.circular(cfg.borderRadius),
-        border: Border.all(color: ShiromedaColors.border),
+        border: Border.all(color: context.palette.border),
       ),
       clipBehavior: Clip.antiAlias,
       child: Stack(
@@ -163,10 +175,10 @@ class _AdBannerWidgetState extends ConsumerState<AdBannerWidget> {
                 ],
                 const SizedBox(height: 10),
                 Container(
-                  padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 7),
+                  padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 8),
                   decoration: BoxDecoration(
                     color: btnBg,
-                    borderRadius: BorderRadius.circular(12),
+                    borderRadius: BorderRadius.circular(24),
                   ),
                   child: Row(
                     mainAxisSize: MainAxisSize.min,
@@ -202,7 +214,7 @@ class _AdBannerWidgetState extends ConsumerState<AdBannerWidget> {
       height: (cfg.bannerHeight - 16).clamp(116, 220),
       decoration: BoxDecoration(
         borderRadius: BorderRadius.circular(cfg.borderRadius),
-        border: Border.all(color: ShiromedaColors.border),
+        border: Border.all(color: context.palette.border),
       ),
       clipBehavior: Clip.antiAlias,
       child: Stack(
@@ -343,15 +355,15 @@ class _AdBannerWidgetState extends ConsumerState<AdBannerWidget> {
             ),
             const SizedBox(height: 10),
             Container(
-              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 7),
               decoration: BoxDecoration(
                 color: btnBg,
-                borderRadius: BorderRadius.circular(10),
+                borderRadius: BorderRadius.circular(24),
               ),
               child: Text(
                 ad.buttonText,
                 style: TextStyle(
-                  fontSize: 11.5,
+                  fontSize: 12,
                   fontWeight: FontWeight.w700,
                   color: btnFg,
                 ),
@@ -376,7 +388,7 @@ class _AdBannerWidgetState extends ConsumerState<AdBannerWidget> {
       decoration: BoxDecoration(
         color: bg,
         borderRadius: BorderRadius.circular(cfg.borderRadius),
-        border: Border.all(color: ShiromedaColors.border),
+        border: Border.all(color: context.palette.border),
       ),
       clipBehavior: Clip.antiAlias,
       child: IntrinsicHeight(
@@ -401,7 +413,7 @@ class _AdBannerWidgetState extends ConsumerState<AdBannerWidget> {
       decoration: BoxDecoration(
         color: bg,
         borderRadius: BorderRadius.circular(cfg.borderRadius),
-        border: Border.all(color: ShiromedaColors.border),
+        border: Border.all(color: context.palette.border),
       ),
       child: Row(
         children: [
@@ -481,7 +493,7 @@ class _AdBannerWidgetState extends ConsumerState<AdBannerWidget> {
       decoration: BoxDecoration(
         color: bg,
         borderRadius: BorderRadius.circular(cfg.borderRadius),
-        border: Border.all(color: ShiromedaColors.border),
+        border: Border.all(color: context.palette.border),
       ),
       clipBehavior: Clip.antiAlias,
       child: Stack(
@@ -685,7 +697,7 @@ class _AdBannerWidgetState extends ConsumerState<AdBannerWidget> {
       decoration: BoxDecoration(
         color: bg,
         borderRadius: BorderRadius.circular(cfg.borderRadius),
-        border: Border.all(color: ShiromedaColors.border),
+        border: Border.all(color: context.palette.border),
       ),
       clipBehavior: Clip.antiAlias,
       child: IntrinsicHeight(
@@ -1019,8 +1031,8 @@ class _AdPlacementSlotState extends ConsumerState<AdPlacementSlot> {
                     height: 6,
                     decoration: BoxDecoration(
                       color: _currentIndex == i
-                          ? ShiromedaColors.deepGreen
-                          : ShiromedaColors.divider,
+                          ? context.palette.primaryGreen
+                          : context.palette.divider,
                       borderRadius: BorderRadius.circular(4),
                     ),
                   ),

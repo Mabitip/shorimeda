@@ -1,11 +1,12 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
-import '../../core/theme/shiromeda_colors.dart';
+import '../../core/theme/shiromeda_palette.dart';
 import '../../core/utils/formatters.dart';
 import '../../models/notification_model.dart';
 import '../../providers/auth_provider.dart';
 import '../../providers/notifications_provider.dart';
+import '../../widgets/skeleton_loader.dart';
 import '../../widgets/state_views.dart';
 
 class NotificationsScreen extends ConsumerStatefulWidget {
@@ -18,11 +19,56 @@ class NotificationsScreen extends ConsumerStatefulWidget {
 
 class _NotificationsScreenState extends ConsumerState<NotificationsScreen> {
   final _searchCtrl = TextEditingController();
+  final _scrollCtrl = ScrollController();
+
+  @override
+  void initState() {
+    super.initState();
+    _scrollCtrl.addListener(_onScroll);
+  }
+
+  void _onScroll() {
+    if (_scrollCtrl.position.pixels >=
+        _scrollCtrl.position.maxScrollExtent - 240) {
+      ref.read(notificationsProvider.notifier).loadMore();
+    }
+  }
 
   @override
   void dispose() {
+    _scrollCtrl.dispose();
     _searchCtrl.dispose();
     super.dispose();
+  }
+
+  Future<void> _confirmClearAll(BuildContext context) async {
+    final palette = context.palette;
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('Clear Notification History?'),
+        content: const Text(
+          'This removes all notifications from your Shiromeda Notification Center. This action cannot be undone.',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(ctx).pop(false),
+            child: const Text('Cancel'),
+          ),
+          ElevatedButton(
+            style: ElevatedButton.styleFrom(
+              backgroundColor: palette.error,
+              foregroundColor: Colors.white,
+            ),
+            onPressed: () => Navigator.of(ctx).pop(true),
+            child: const Text('Clear All'),
+          ),
+        ],
+      ),
+    );
+    if (confirmed == true && mounted) {
+      await ref.read(notificationsProvider.notifier).clearAllHistory();
+    }
   }
 
   void _handleNavigation(BuildContext context, NotificationItem item) {
@@ -97,17 +143,24 @@ class _NotificationsScreenState extends ConsumerState<NotificationsScreen> {
                   ref.read(notificationsProvider.notifier).markAllAsRead(),
               child: const Text('Mark all read'),
             ),
-          if (auth.isAuthenticated && state.items.any((n) => n.isRead))
+          if (auth.isAuthenticated && state.items.isNotEmpty)
             PopupMenuButton<String>(
               onSelected: (v) {
                 if (v == 'clear_read') {
                   ref.read(notificationsProvider.notifier).clearRead();
+                } else if (v == 'clear_all') {
+                  _confirmClearAll(context);
                 }
               },
-              itemBuilder: (_) => const [
-                PopupMenuItem(
-                  value: 'clear_read',
-                  child: Text('Clear read notifications'),
+              itemBuilder: (_) => [
+                if (state.items.any((n) => n.isRead))
+                  const PopupMenuItem(
+                    value: 'clear_read',
+                    child: Text('Clear read notifications'),
+                  ),
+                const PopupMenuItem(
+                  value: 'clear_all',
+                  child: Text('Clear all history'),
                 ),
               ],
             ),
@@ -158,6 +211,7 @@ class _NotificationsScreenState extends ConsumerState<NotificationsScreen> {
                     itemBuilder: (context, i) {
                       final tab = NotificationCategoryTab.values[i];
                       final selected = state.selectedTab == tab;
+                      final palette = context.palette;
                       return ChoiceChip(
                         label: Text(
                           tab == NotificationCategoryTab.unread &&
@@ -167,11 +221,11 @@ class _NotificationsScreenState extends ConsumerState<NotificationsScreen> {
                         ),
                         selected: selected,
                         showCheckmark: false,
-                        selectedColor: ShiromedaColors.deepGreen,
+                        selectedColor: palette.primaryAction,
                         labelStyle: TextStyle(
                           color: selected
                               ? Colors.white
-                              : ShiromedaColors.primaryText,
+                              : palette.primaryText,
                           fontWeight: FontWeight.w600,
                           fontSize: 12.5,
                         ),
@@ -185,15 +239,11 @@ class _NotificationsScreenState extends ConsumerState<NotificationsScreen> {
                 const SizedBox(height: 6),
                 Expanded(
                   child: RefreshIndicator(
-                    color: ShiromedaColors.deepGreen,
+                    color: context.palette.primaryGreen,
                     onRefresh: () =>
                         ref.read(notificationsProvider.notifier).loadInitial(),
                     child: state.isLoading && state.items.isEmpty
-                        ? const Center(
-                            child: CircularProgressIndicator(
-                              color: ShiromedaColors.deepGreen,
-                            ),
-                          )
+                        ? const _NotificationListSkeleton()
                         : state.error != null && state.items.isEmpty
                             ? ErrorStateView(
                                 message: state.error!,
@@ -210,6 +260,7 @@ class _NotificationsScreenState extends ConsumerState<NotificationsScreen> {
                                         'Messages, wallet updates, listings, and orders will appear here in real time.',
                                   )
                                 : ListView.separated(
+                                    controller: _scrollCtrl,
                                     padding: const EdgeInsets.all(16),
                                     itemCount: state.items.length +
                                         (state.hasMore ? 1 : 0),
@@ -251,13 +302,13 @@ class _NotificationsScreenState extends ConsumerState<NotificationsScreen> {
                                           padding:
                                               const EdgeInsets.only(right: 20),
                                           decoration: BoxDecoration(
-                                            color: ShiromedaColors.error,
+                                            color: context.palette.error,
                                             borderRadius:
                                                 BorderRadius.circular(14),
                                           ),
                                           child: const Icon(
                                             Icons.delete_outline_rounded,
-                                            color: ShiromedaColors.white,
+                                            color: Colors.white,
                                           ),
                                         ),
                                         onDismissed: (_) => ref
@@ -296,56 +347,57 @@ class _NotificationCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final palette = context.palette;
     final (icon, color) = switch (item.type) {
       NotificationType.productApproved => (
           Icons.check_circle_outline_rounded,
-          ShiromedaColors.success
+          palette.success
         ),
       NotificationType.productRejected => (
           Icons.highlight_off_rounded,
-          ShiromedaColors.error
+          palette.error
         ),
       NotificationType.productSold => (
           Icons.sell_outlined,
-          ShiromedaColors.deepGreen
+          palette.primaryGreen
         ),
       NotificationType.walletTopUp ||
       NotificationType.walletTopUpPending ||
       NotificationType.walletTransaction =>
         (
           Icons.account_balance_wallet_outlined,
-          ShiromedaColors.ethiopianGoldDark
+          palette.warning
         ),
       NotificationType.newOrder ||
       NotificationType.orderUpdate ||
       NotificationType.rentalUpdate =>
-        (Icons.local_shipping_outlined, ShiromedaColors.info),
+        (Icons.local_shipping_outlined, palette.info),
       NotificationType.newMessage => (
           Icons.chat_bubble_outline_rounded,
-          ShiromedaColors.deepGreen
+          palette.primaryGreen
         ),
       NotificationType.securityAlert => (
           Icons.shield_outlined,
-          ShiromedaColors.error
+          palette.error
         ),
       NotificationType.productStatus => (
           Icons.inventory_2_outlined,
-          ShiromedaColors.deepGreen
+          palette.primaryGreen
         ),
       NotificationType.promotion => (
           Icons.local_offer_outlined,
-          ShiromedaColors.ethiopianGoldDark
+          palette.goldAccent
         ),
       NotificationType.announcement => (
           Icons.campaign_outlined,
-          ShiromedaColors.deepGreen
+          palette.primaryGreen
         ),
     };
 
     return Card(
       color: item.isRead
-          ? Theme.of(context).cardTheme.color
-          : ShiromedaColors.deepGreenSoft.withValues(alpha: 0.65),
+          ? palette.cardBackground
+          : palette.greenSoft.withValues(alpha: palette.isDark ? 0.65 : 0.72),
       child: InkWell(
         borderRadius: BorderRadius.circular(16),
         onTap: onTap,
@@ -381,8 +433,8 @@ class _NotificationCard extends StatelessWidget {
                           Container(
                             width: 8,
                             height: 8,
-                            decoration: const BoxDecoration(
-                              color: ShiromedaColors.ethiopianGold,
+                            decoration: BoxDecoration(
+                              color: palette.goldAccent,
                               shape: BoxShape.circle,
                             ),
                           ),
@@ -398,7 +450,7 @@ class _NotificationCard extends StatelessWidget {
                       '${item.category.toUpperCase()} • ${Formatters.dateTimeShort(item.createdAt)}',
                       style: TextStyle(
                         fontSize: 11,
-                        color: ShiromedaColors.mutedText,
+                        color: palette.mutedText,
                       ),
                     ),
                   ],
@@ -406,6 +458,47 @@ class _NotificationCard extends StatelessWidget {
               ),
             ],
           ),
+        ),
+      ),
+    );
+  }
+}
+
+class _NotificationListSkeleton extends StatelessWidget {
+  const _NotificationListSkeleton();
+
+  @override
+  Widget build(BuildContext context) {
+    final palette = context.palette;
+    return ListView.separated(
+      padding: const EdgeInsets.all(16),
+      itemCount: 6,
+      separatorBuilder: (_, _) => const SizedBox(height: 10),
+      itemBuilder: (_, _) => Container(
+        padding: const EdgeInsets.all(14),
+        decoration: BoxDecoration(
+          color: palette.cardBackground,
+          borderRadius: BorderRadius.circular(16),
+          border: Border.all(color: palette.border),
+        ),
+        child: const Row(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            SkeletonBox(width: 40, height: 40, borderRadius: 20),
+            SizedBox(width: 12),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  SkeletonBox(width: 180, height: 14),
+                  SizedBox(height: 8),
+                  SkeletonBox(width: double.infinity, height: 12),
+                  SizedBox(height: 6),
+                  SkeletonBox(width: 110, height: 10),
+                ],
+              ),
+            ),
+          ],
         ),
       ),
     );

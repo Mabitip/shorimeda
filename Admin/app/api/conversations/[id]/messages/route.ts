@@ -2,6 +2,7 @@ import crypto from "node:crypto";
 import { NextRequest, NextResponse } from "next/server";
 import { dbQuery, isDatabaseConfigured, withDbTransaction } from "@/lib/db/pool";
 import {
+  buildMessageSelectSql,
   checkMessageRateLimit,
   isBlockedBetween,
   notifyRecipientPush,
@@ -10,7 +11,7 @@ import {
   sanitizeMessageText,
 } from "@/lib/chat/chat-helpers";
 
-/** Paginated message history + real-time incremental polling (`?after=ISO`). */
+/** Paginated message history, search (?q=), and incremental sync (?after=ISO). */
 export async function GET(
   req: NextRequest,
   context: { params: Promise<{ id: string }> }
@@ -30,10 +31,10 @@ export async function GET(
   const sp = req.nextUrl.searchParams;
   const after = sp.get("after");
   const before = sp.get("before");
+  const q = (sp.get("q") || "").trim();
   const limit = Math.min(60, Math.max(1, Number(sp.get("limit") || 30)));
   const otherId = conv.buyer_id === user.id ? conv.vendor_id : conv.buyer_id;
 
-  // Mark incoming sent messages as delivered upon fetch
   await dbQuery(
     `UPDATE messages
      SET delivery_status = 'delivered'
@@ -41,37 +42,28 @@ export async function GET(
     [id, user.id]
   );
 
-  const conds = [`m.conversation_id = $1`];
-  const vals: unknown[] = [id];
+  const conds = [
+    `m.conversation_id = $1`,
+    `NOT (COALESCE(m.deleted_for_user_ids, '[]'::jsonb) ? $2)`,
+  ];
+  const vals: unknown[] = [id, user.id];
+
   if (after) {
     vals.push(after);
-    conds.push(`m.created_at > $${vals.length}::timestamptz`);
+    conds.push(`GREATEST(m.created_at, m.updated_at) > $${vals.length}::timestamptz`);
   }
   if (before) {
     vals.push(before);
     conds.push(`m.created_at < $${vals.length}::timestamptz`);
   }
+  if (q) {
+    vals.push(`%${q}%`);
+    conds.push(`m.deleted_at IS NULL AND m.message_text ILIKE $${vals.length}`);
+  }
 
+  const selectSql = buildMessageSelectSql(2);
   const msgRes = await dbQuery(
-    `SELECT
-       m.id,
-       m.conversation_id AS "conversationId",
-       m.sender_id AS "senderId",
-       m.message_type AS "messageType",
-       CASE WHEN m.deleted_at IS NOT NULL THEN 'This message was deleted' ELSE m.message_text END AS "messageText",
-       CASE WHEN m.deleted_at IS NOT NULL THEN '[]'::jsonb ELSE m.attachment_metadata END AS attachments,
-       m.reply_to_message_id AS "replyToMessageId",
-       CASE WHEN rm.id IS NOT NULL THEN json_build_object(
-         'id', rm.id,
-         'senderId', rm.sender_id,
-         'messageText', CASE WHEN rm.deleted_at IS NOT NULL THEN 'Message deleted' ELSE rm.message_text END
-       ) ELSE NULL END AS "replyTo",
-       m.client_message_id AS "clientMessageId",
-       m.delivery_status AS "deliveryStatus",
-       (m.deleted_at IS NOT NULL) AS "isDeleted",
-       m.created_at AS "createdAt"
-     FROM messages m
-     LEFT JOIN messages rm ON rm.id = m.reply_to_message_id
+    `${selectSql}
      WHERE ${conds.join(" AND ")}
      ORDER BY m.created_at DESC
      LIMIT $${vals.length + 1}`,
@@ -81,27 +73,34 @@ export async function GET(
   const otherPartRes = await dbQuery<{
     typing_at: string | null;
     last_read_at: string | null;
+    read_receipts_enabled: boolean;
   }>(
-    `SELECT typing_at, last_read_at
-     FROM conversation_participants
-     WHERE conversation_id = $1 AND user_id = $2
+    `SELECT
+       cp.typing_at,
+       cp.last_read_at,
+       COALESCE(u.read_receipts_enabled, TRUE) AS read_receipts_enabled
+     FROM conversation_participants cp
+     JOIN users u ON u.id = cp.user_id
+     WHERE cp.conversation_id = $1 AND cp.user_id = $2
      LIMIT 1`,
     [id, otherId]
   );
 
-  const typingAt = otherPartRes.rows[0]?.typing_at;
+  const row = otherPartRes.rows[0];
+  const typingAt = row?.typing_at;
   const otherTyping =
     Boolean(typingAt) && Date.now() - new Date(typingAt!).getTime() < 6000;
 
   return NextResponse.json({
     items: msgRes.rows.reverse(),
     otherTyping,
-    otherLastReadAt: otherPartRes.rows[0]?.last_read_at ?? null,
+    otherLastReadAt:
+      row?.read_receipts_enabled !== false ? (row?.last_read_at ?? null) : null,
     hasMore: msgRes.rows.length === limit,
   });
 }
 
-/** Sends a new chat message (text, image, multi-image, product share) derived strictly from auth user. */
+/** Sends a new chat message (text, image, multi_image, video, voice, file, product, system). */
 export async function POST(
   req: NextRequest,
   context: { params: Promise<{ id: string }> }
@@ -144,7 +143,16 @@ export async function POST(
   }
 
   const messageType = String(body.messageType || "text").toLowerCase();
-  const allowedTypes = new Set(["text", "image", "multi_image", "product", "system"]);
+  const allowedTypes = new Set([
+    "text",
+    "image",
+    "multi_image",
+    "video",
+    "voice",
+    "file",
+    "product",
+    "system",
+  ]);
   if (!allowedTypes.has(messageType)) {
     return NextResponse.json({ error: "Unsupported message type." }, { status: 400 });
   }
@@ -167,32 +175,22 @@ export async function POST(
 
   const created = await withDbTransaction(async (client) => {
     if (clientMessageId) {
+      const selectSql = buildMessageSelectSql(4);
       const dup = await client.query(
-        `SELECT id, conversation_id AS "conversationId", sender_id AS "senderId",
-                message_type AS "messageType", message_text AS "messageText",
-                attachment_metadata AS attachments, reply_to_message_id AS "replyToMessageId",
-                client_message_id AS "clientMessageId", delivery_status AS "deliveryStatus",
-                FALSE AS "isDeleted", created_at AS "createdAt"
-         FROM messages
-         WHERE conversation_id = $1 AND sender_id = $2 AND client_message_id = $3
+        `${selectSql}
+         WHERE m.conversation_id = $1 AND m.sender_id = $2 AND m.client_message_id = $3
          LIMIT 1`,
-        [id, user.id, clientMessageId]
+        [id, user.id, clientMessageId, user.id]
       );
       if (dup.rows[0]) return dup.rows[0];
     }
 
     const msgId = `msg-${crypto.randomUUID().slice(0, 12)}`;
-    const inserted = await client.query(
+    await client.query(
       `INSERT INTO messages (
          id, conversation_id, sender_id, message_type, message_text,
          attachment_metadata, reply_to_message_id, client_message_id, delivery_status
-       ) VALUES ($1, $2, $3, $4, $5, $6::jsonb, $7, $8, 'sent')
-       RETURNING
-         id, conversation_id AS "conversationId", sender_id AS "senderId",
-         message_type AS "messageType", message_text AS "messageText",
-         attachment_metadata AS attachments, reply_to_message_id AS "replyToMessageId",
-         client_message_id AS "clientMessageId", delivery_status AS "deliveryStatus",
-         FALSE AS "isDeleted", created_at AS "createdAt"`,
+       ) VALUES ($1, $2, $3, $4, $5, $6::jsonb, $7, $8, 'sent')`,
       [
         msgId,
         id,
@@ -207,17 +205,27 @@ export async function POST(
 
     for (const att of attachments) {
       if (att && typeof att === "object" && "fileUrl" in att) {
-        const a = att as { fileUrl?: string; fileType?: string; fileSize?: number };
+        const a = att as {
+          fileUrl?: string;
+          fileType?: string;
+          fileSize?: number;
+          thumbnailUrl?: string;
+          durationSeconds?: number;
+        };
         if (a.fileUrl) {
           await client.query(
-            `INSERT INTO message_attachments (id, message_id, file_url, file_type, file_size)
-             VALUES ($1, $2, $3, $4, $5)`,
+            `INSERT INTO message_attachments (
+               id, message_id, file_url, file_type, file_size, thumbnail_url, duration_seconds
+             )
+             VALUES ($1, $2, $3, $4, $5, $6, $7)`,
             [
               `att-${crypto.randomUUID().slice(0, 10)}`,
               msgId,
               String(a.fileUrl),
               String(a.fileType || "image/jpeg"),
               Number(a.fileSize || 0),
+              a.thumbnailUrl ? String(a.thumbnailUrl) : null,
+              typeof a.durationSeconds === "number" ? Math.round(a.durationSeconds) : null,
             ]
           );
         }
@@ -231,17 +239,24 @@ export async function POST(
       [msgId, id]
     );
 
-    // Clear sender typing indicator & restore archived inbox when new message sent
     await client.query(
-      `UPDATE conversation_participants SET typing_at = NULL, archived = FALSE
-       WHERE conversation_id = $1 AND user_id = $2`,
+      `UPDATE conversation_participants
+       SET typing_at = CASE WHEN user_id = $2 THEN NULL ELSE typing_at END,
+           archived = FALSE,
+           deleted_at = NULL,
+           marked_unread = FALSE
+       WHERE conversation_id = $1`,
       [id, user.id]
     );
 
-    return inserted.rows[0];
+    const selectSql = buildMessageSelectSql(2);
+    const full = await client.query(
+      `${selectSql} WHERE m.id = $1 LIMIT 1`,
+      [msgId, user.id]
+    );
+    return full.rows[0];
   });
 
-  // Fetch mute flag + product title for safe non-blocking FCM notification
   const meta = await dbQuery<{ muted: boolean; product_title: string | null }>(
     `SELECT COALESCE(cp.muted, FALSE) AS muted, p.title AS product_title
      FROM conversations c
@@ -252,13 +267,22 @@ export async function POST(
     [id, recipientId]
   );
 
+  const fallbackLabel =
+    messageType === "voice"
+      ? "Sent a voice message"
+      : messageType === "video"
+        ? "Sent a video"
+        : messageType === "file"
+          ? "Sent an attachment"
+          : "Sent an image";
+
   void notifyRecipientPush({
     recipientId,
     senderName: user.full_name,
     productTitle: meta.rows[0]?.product_title,
     conversationId: id,
     messageId: String(created.id),
-    previewText: sanitizedText || "Sent an attachment",
+    previewText: sanitizedText || fallbackLabel,
     isMuted: meta.rows[0]?.muted ?? false,
   });
 

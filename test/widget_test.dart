@@ -1,7 +1,8 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:shiromeda/core/theme/shiromeda_colors.dart';
+import 'package:shiromeda/core/localization/app_localizations.dart';
+import 'package:shiromeda/core/theme/shiromeda_palette.dart';
 import 'package:shiromeda/core/theme/shiromeda_theme.dart';
 import 'package:shiromeda/features/products/models/product_location_model.dart';
 import 'package:shiromeda/features/products/models/product_stats_model.dart';
@@ -18,7 +19,9 @@ import 'package:shiromeda/models/wallet_model.dart';
 import 'package:shiromeda/providers/advertisements_provider.dart';
 import 'package:shiromeda/repositories/advertisement_repository.dart';
 import 'package:shiromeda/widgets/ad_banner_widget.dart';
+import 'package:shiromeda/widgets/app_components.dart';
 import 'package:shiromeda/widgets/product_card.dart';
+import 'package:shiromeda/widgets/shiromeda_bottom_nav.dart';
 import 'package:shiromeda/widgets/shiromeda_logo.dart';
 import 'package:shiromeda/widgets/tibeb_mode_selector.dart';
 
@@ -638,5 +641,77 @@ void main() {
 
     final text = tester.widget<Text>(find.text('Shiromeda'));
     expect(text.style?.color, ShiromedaColors.white);
+  });
+
+  test('Light and Dark palettes meet WCAG AA contrast for primary & secondary text', () {
+    double contrast(Color a, Color b) {
+      final la = a.computeLuminance();
+      final lb = b.computeLuminance();
+      final bright = la > lb ? la : lb;
+      final dark = la > lb ? lb : la;
+      return (bright + 0.05) / (dark + 0.05);
+    }
+
+    for (final p in [ShiromedaPalette.light, ShiromedaPalette.dark]) {
+      expect(contrast(p.primaryText, p.background), greaterThanOrEqualTo(4.5));
+      expect(contrast(p.primaryText, p.cardBackground), greaterThanOrEqualTo(4.5));
+      expect(contrast(p.secondaryText, p.background), greaterThanOrEqualTo(4.5));
+      expect(contrast(p.secondaryText, p.cardBackground), greaterThanOrEqualTo(4.5));
+      expect(contrast(p.primaryText, p.elevatedSurface), greaterThanOrEqualTo(4.5));
+    }
+
+    expect(ShiromedaPalette.light.background, const Color(0xFFFFFFFF));
+    expect(ShiromedaPalette.dark.background, const Color(0xFF101713));
+    expect(ShiromedaPalette.dark.cardBackground, const Color(0xFF202C24));
+    expect(ShiromedaPalette.dark.elevatedSurface, const Color(0xFF1C2820));
+  });
+
+  testWidgets('Dark theme components avoid white surfaces and maintain dark hierarchy',
+      (tester) async {
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: ShiromedaTheme.dark,
+        home: Scaffold(
+          body: Column(
+            children: [
+              const AppCard(
+                child: Text('Dark Card Content'),
+              ),
+              AppPrimaryButton(
+                label: 'Continue',
+                onPressed: () {},
+              ),
+              const AppTextField(
+                labelText: 'Search',
+                hintText: 'Habesha Kemis',
+              ),
+            ],
+          ),
+          bottomNavigationBar: ShiromedaBottomNav(
+            currentIndex: 0,
+            onTabSelected: (_) {},
+            onSellPressed: () {},
+            strings: AppStrings(AppLanguage.english),
+          ),
+        ),
+      ),
+    );
+
+    final scaffold = tester.widget<Scaffold>(find.byType(Scaffold));
+    expect(
+      Theme.of(tester.element(find.text('Dark Card Content'))).scaffoldBackgroundColor,
+      const Color(0xFF101713),
+    );
+    expect(scaffold, isNotNull);
+
+    final cardContainer = tester.widget<Container>(
+      find.descendant(
+        of: find.byType(AppCard),
+        matching: find.byType(Container),
+      ).first,
+    );
+    final decoration = cardContainer.decoration! as BoxDecoration;
+    expect(decoration.color, const Color(0xFF202C24));
+    expect(decoration.color, isNot(Colors.white));
   });
 }

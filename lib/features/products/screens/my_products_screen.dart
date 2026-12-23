@@ -3,7 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:share_plus/share_plus.dart';
 import '../../../config/api_config.dart';
-import '../../../core/theme/shiromeda_colors.dart';
+import '../../../core/theme/shiromeda_palette.dart';
 import '../../../core/utils/formatters.dart';
 import '../../../models/product_model.dart';
 import '../../../providers/posting_provider.dart';
@@ -242,8 +242,8 @@ class _MyProductsScreenState extends ConsumerState<MyProductsScreen> {
         ],
       ),
       floatingActionButton: FloatingActionButton.extended(
-        backgroundColor: ShiromedaColors.deepGreen,
-        foregroundColor: ShiromedaColors.white,
+        backgroundColor: context.palette.primaryAction,
+        foregroundColor: Colors.white,
         onPressed: () => context.push('/sell'),
         icon: const Icon(Icons.add_rounded),
         label: const Text('Add Product'),
@@ -260,7 +260,7 @@ class _MyProductsScreenState extends ConsumerState<MyProductsScreen> {
                   _StatPill(
                     label: 'Total',
                     count: stats.totalProducts,
-                    color: ShiromedaColors.deepGreen,
+                    color: context.palette.primaryGreen,
                     onTap: () => ref
                         .read(myProductsProvider.notifier)
                         .load(clearStatus: true),
@@ -268,7 +268,7 @@ class _MyProductsScreenState extends ConsumerState<MyProductsScreen> {
                   _StatPill(
                     label: 'Active',
                     count: stats.activeProducts,
-                    color: ShiromedaColors.success,
+                    color: context.palette.success,
                     onTap: () => ref
                         .read(myProductsProvider.notifier)
                         .load(status: ProductStatus.active),
@@ -276,7 +276,7 @@ class _MyProductsScreenState extends ConsumerState<MyProductsScreen> {
                   _StatPill(
                     label: 'Pending',
                     count: stats.pendingApproval,
-                    color: ShiromedaColors.ethiopianGoldDark,
+                    color: context.palette.warning,
                     onTap: () => ref
                         .read(myProductsProvider.notifier)
                         .load(status: ProductStatus.pending),
@@ -284,7 +284,7 @@ class _MyProductsScreenState extends ConsumerState<MyProductsScreen> {
                   _StatPill(
                     label: 'Sold Out',
                     count: stats.soldOutProducts,
-                    color: ShiromedaColors.deepGreen,
+                    color: context.palette.primaryGreen,
                     onTap: () => ref
                         .read(myProductsProvider.notifier)
                         .load(status: ProductStatus.sold),
@@ -292,7 +292,7 @@ class _MyProductsScreenState extends ConsumerState<MyProductsScreen> {
                   _StatPill(
                     label: 'Rejected',
                     count: stats.rejectedProducts,
-                    color: ShiromedaColors.error,
+                    color: context.palette.error,
                     onTap: () => ref
                         .read(myProductsProvider.notifier)
                         .load(status: ProductStatus.rejected),
@@ -300,7 +300,7 @@ class _MyProductsScreenState extends ConsumerState<MyProductsScreen> {
                   _StatPill(
                     label: 'Expired',
                     count: stats.expiredProducts,
-                    color: ShiromedaColors.secondaryText,
+                    color: context.palette.secondaryText,
                     onTap: () => ref
                         .read(myProductsProvider.notifier)
                         .load(status: ProductStatus.expired),

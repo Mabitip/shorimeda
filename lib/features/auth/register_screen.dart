@@ -7,6 +7,7 @@ import 'package:image_picker/image_picker.dart';
 import '../../core/theme/shiromeda_palette.dart';
 import '../../core/utils/validators.dart';
 import '../../providers/auth_provider.dart';
+import '../../widgets/google_sign_in_button.dart';
 import '../../widgets/password_strength_meter.dart';
 
 class RegisterScreen extends ConsumerStatefulWidget {
@@ -105,6 +106,12 @@ class _RegisterScreenState extends ConsumerState<RegisterScreen> {
       context.go('/home');
     }
   }
+
+  Future<void> _continueWithGoogle() => handleGoogleSignInFlow(
+        context,
+        ref,
+        rememberMe: true,
+      );
 
   @override
   Widget build(BuildContext context) {
@@ -208,9 +215,27 @@ class _RegisterScreenState extends ConsumerState<RegisterScreen> {
                       color: palette.error.withValues(alpha: 0.35),
                     ),
                   ),
-                  child: Text(
-                    auth.error!,
-                    style: TextStyle(color: palette.error),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        auth.error!,
+                        style: TextStyle(color: palette.error),
+                      ),
+                      if (auth.isRetryableError) ...[
+                        const SizedBox(height: 6),
+                        TextButton.icon(
+                          style: TextButton.styleFrom(
+                            padding: EdgeInsets.zero,
+                            minimumSize: const Size(0, 30),
+                          ),
+                          onPressed:
+                              auth.isGoogleBusy ? null : _continueWithGoogle,
+                          icon: const Icon(Icons.refresh_rounded, size: 16),
+                          label: const Text('Retry'),
+                        ),
+                      ],
+                    ],
                   ),
                 ),
                 const SizedBox(height: 14),
@@ -357,7 +382,7 @@ class _RegisterScreenState extends ConsumerState<RegisterScreen> {
               const SizedBox(height: 12),
 
               ElevatedButton(
-                onPressed: auth.isBusy ? null : _submit,
+                onPressed: (auth.isBusy || auth.isGoogleBusy) ? null : _submit,
                 child: auth.isBusy
                     ? const SizedBox(
                         width: 20,
@@ -369,7 +394,15 @@ class _RegisterScreenState extends ConsumerState<RegisterScreen> {
                       )
                     : const Text('Create Shiromeda Account'),
               ),
-              const SizedBox(height: 16),
+              const SizedBox(height: 18),
+              const OrDivider(),
+              const SizedBox(height: 18),
+              ContinueWithGoogleButton(
+                isLoading: auth.isGoogleBusy,
+                disabled: auth.isBusy,
+                onPressed: _continueWithGoogle,
+              ),
+              const SizedBox(height: 18),
               Row(
                 mainAxisAlignment: MainAxisAlignment.center,
                 children: [

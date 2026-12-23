@@ -4,7 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:image_picker/image_picker.dart';
-import '../../core/theme/shiromeda_colors.dart';
+import '../../core/theme/shiromeda_palette.dart';
 import '../../core/utils/validators.dart';
 import '../../providers/auth_provider.dart';
 
@@ -135,7 +135,7 @@ class _EditProfileScreenState extends ConsumerState<EditProfileScreen> {
                     children: [
                       CircleAvatar(
                         radius: 48,
-                        backgroundColor: ShiromedaColors.deepGreenSoft,
+                        backgroundColor: context.palette.greenSoft,
                         backgroundImage: _newAvatar != null
                             ? FileImage(_newAvatar!)
                             : (user?.avatarUrl != null &&
@@ -145,10 +145,10 @@ class _EditProfileScreenState extends ConsumerState<EditProfileScreen> {
                         child: _newAvatar == null &&
                                 (user?.avatarUrl == null ||
                                     user!.avatarUrl!.isEmpty)
-                            ? const Icon(
+                            ? Icon(
                                 Icons.person_outline_rounded,
                                 size: 38,
-                                color: ShiromedaColors.deepGreen,
+                                color: context.palette.primaryGreen,
                               )
                             : null,
                       ),
@@ -240,12 +240,12 @@ class _EditProfileScreenState extends ConsumerState<EditProfileScreen> {
                 Container(
                   padding: const EdgeInsets.all(12),
                   decoration: BoxDecoration(
-                    color: ShiromedaColors.errorSoft,
+                    color: context.palette.errorSoft,
                     borderRadius: BorderRadius.circular(12),
                   ),
                   child: Text(
                     auth.error!,
-                    style: const TextStyle(color: ShiromedaColors.error),
+                    style: TextStyle(color: context.palette.error),
                   ),
                 ),
               ],

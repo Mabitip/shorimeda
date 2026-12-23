@@ -1,6 +1,7 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import '../core/network/api_client.dart';
+import '../core/services/google_auth_service.dart';
 import '../core/services/image_compression_service.dart';
 import '../core/services/push_notification_service.dart';
 import '../core/storage/local_cache_service.dart';
@@ -36,6 +37,10 @@ final imageCompressionServiceProvider =
 final pushNotificationServiceProvider =
     Provider<PushNotificationService>((ref) {
   return PushNotificationService();
+});
+
+final googleAuthServiceProvider = Provider<GoogleAuthService>((ref) {
+  return GoogleAuthService();
 });
 
 /// Incremented whenever the API interceptor detects an unrecoverable 401.

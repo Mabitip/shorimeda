@@ -1,5 +1,6 @@
 import 'package:flutter/foundation.dart';
 import '../core/utils/json_helpers.dart';
+import 'product_model.dart';
 
 @immutable
 class PromoBanner {
@@ -45,6 +46,8 @@ class CreatorSpotlight {
     this.isVerified = false,
     this.isFollowing = false,
     this.location,
+    this.productCount = 0,
+    this.followersCount = 0,
   });
 
   final String id;
@@ -55,6 +58,8 @@ class CreatorSpotlight {
   final bool isVerified;
   final bool isFollowing;
   final String? location;
+  final int productCount;
+  final int followersCount;
 
   factory CreatorSpotlight.fromJson(Map<String, dynamic> json) {
     return CreatorSpotlight(
@@ -66,10 +71,36 @@ class CreatorSpotlight {
       isVerified: JsonHelpers.boolean(json, ['isVerified', 'verified']),
       isFollowing: JsonHelpers.boolean(json, ['isFollowing', 'following']),
       location: JsonHelpers.strOrNull(json, ['location', 'city']),
+      productCount: JsonHelpers.integer(json, ['productCount', 'product_count']),
+      followersCount:
+          JsonHelpers.integer(json, ['followersCount', 'followers_count']),
     );
   }
 
-  CreatorSpotlight copyWith({bool? isFollowing}) {
+  Map<String, dynamic> toJson() => {
+        'id': id,
+        'fullName': fullName,
+        'username': username,
+        'avatarUrl': avatarUrl,
+        'rating': rating,
+        'isVerified': isVerified,
+        'isFollowing': isFollowing,
+        'location': location,
+        'productCount': productCount,
+        'followersCount': followersCount,
+      };
+
+  ProductSeller toProductSeller() => ProductSeller(
+        id: id,
+        fullName: fullName,
+        username: username,
+        avatarUrl: avatarUrl,
+        location: location,
+        isVerified: isVerified,
+        rating: rating,
+      );
+
+  CreatorSpotlight copyWith({bool? isFollowing, int? followersCount}) {
     return CreatorSpotlight(
       id: id,
       fullName: fullName,
@@ -79,6 +110,8 @@ class CreatorSpotlight {
       isVerified: isVerified,
       isFollowing: isFollowing ?? this.isFollowing,
       location: location,
+      productCount: productCount,
+      followersCount: followersCount ?? this.followersCount,
     );
   }
 }

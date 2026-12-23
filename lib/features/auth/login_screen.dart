@@ -5,6 +5,7 @@ import '../../core/theme/shiromeda_palette.dart';
 import '../../core/utils/validators.dart';
 import '../../providers/auth_provider.dart';
 import '../../providers/core_providers.dart';
+import '../../widgets/google_sign_in_button.dart';
 import '../../widgets/shiromeda_logo.dart';
 import '../../widgets/tibeb_pattern.dart';
 
@@ -61,6 +62,12 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
       context.go('/home');
     }
   }
+
+  Future<void> _continueWithGoogle() => handleGoogleSignInFlow(
+        context,
+        ref,
+        rememberMe: _rememberMe,
+      );
 
   @override
   Widget build(BuildContext context) {
@@ -123,6 +130,18 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                           auth.error!,
                           style: TextStyle(color: palette.error, fontSize: 13.5),
                         ),
+                        if (auth.isRetryableError) ...[
+                          const SizedBox(height: 8),
+                          TextButton.icon(
+                            style: TextButton.styleFrom(
+                              padding: EdgeInsets.zero,
+                              minimumSize: const Size(0, 32),
+                            ),
+                            onPressed: auth.isGoogleBusy ? null : _continueWithGoogle,
+                            icon: const Icon(Icons.refresh_rounded, size: 16),
+                            label: const Text('Retry'),
+                          ),
+                        ],
                         if (auth.requiresVerification &&
                             _identifierCtrl.text.trim().isNotEmpty) ...[
                           const SizedBox(height: 8),
@@ -206,7 +225,8 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                 ),
                 const SizedBox(height: 16),
                 ElevatedButton(
-                  onPressed: auth.isBusy ? null : _submit,
+                  onPressed:
+                      (auth.isBusy || auth.isGoogleBusy) ? null : _submit,
                   child: auth.isBusy
                       ? const SizedBox(
                           width: 20,
@@ -217,6 +237,15 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                           ),
                         )
                       : const Text('Sign In'),
+                ),
+                const SizedBox(height: 18),
+                const OrDivider(),
+                const SizedBox(height: 18),
+                ContinueWithGoogleButton(
+                  isLoading: auth.isGoogleBusy,
+                  disabled: auth.isBusy,
+                  rememberMe: _rememberMe,
+                  onPressed: _continueWithGoogle,
                 ),
                 const SizedBox(height: 24),
                 Row(

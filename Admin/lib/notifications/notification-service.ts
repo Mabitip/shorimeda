@@ -1,5 +1,6 @@
 import crypto from "node:crypto";
 import { dbQuery } from "@/lib/db/pool";
+import { sendFcmPushMessage } from "@/lib/notifications/fcm-admin";
 
 export type NotificationCategory =
   | "orders"
@@ -21,7 +22,33 @@ export interface NotificationPreferenceRow {
   productEnabled: boolean;
   promotionEnabled: boolean;
   systemEnabled: boolean;
+  soundEnabled: boolean;
+  vibrationEnabled: boolean;
+  hideMessagePreviews: boolean;
+  quietHoursEnabled: boolean;
+  quietHoursStart: string;
+  quietHoursEnd: string;
   updatedAt?: string;
+}
+
+export function isWithinQuietHours(
+  startHHMM: string,
+  endHHMM: string,
+  now = new Date()
+): boolean {
+  const parseMinutes = (s: string): number | null => {
+    const m = /^(\d{1,2}):(\d{2})$/.exec(s.trim());
+    if (!m) return null;
+    const h = Number(m[1]);
+    const min = Number(m[2]);
+    if (h < 0 || h > 23 || min < 0 || min > 59) return null;
+    return h * 60 + min;
+  };
+  const start = parseMinutes(startHHMM);
+  const end = parseMinutes(endHHMM);
+  if (start === null || end === null || start === end) return false;
+  const cur = now.getHours() * 60 + now.getMinutes();
+  return start < end ? cur >= start && cur < end : cur >= start || cur < end;
 }
 
 const CHANNEL_BY_CATEGORY: Record<NotificationCategory, string> = {
@@ -70,6 +97,12 @@ export async function getUserNotificationPreferences(
     productEnabled: boolean;
     promotionEnabled: boolean;
     systemEnabled: boolean;
+    soundEnabled: boolean;
+    vibrationEnabled: boolean;
+    hideMessagePreviews: boolean;
+    quietHoursEnabled: boolean;
+    quietHoursStart: string;
+    quietHoursEnd: string;
     updatedAt: string;
   }>(
     `SELECT
@@ -82,6 +115,12 @@ export async function getUserNotificationPreferences(
        product_enabled AS "productEnabled",
        promotion_enabled AS "promotionEnabled",
        system_enabled AS "systemEnabled",
+       COALESCE(sound_enabled, TRUE) AS "soundEnabled",
+       COALESCE(vibration_enabled, TRUE) AS "vibrationEnabled",
+       COALESCE(hide_message_previews, FALSE) AS "hideMessagePreviews",
+       COALESCE(quiet_hours_enabled, FALSE) AS "quietHoursEnabled",
+       COALESCE(quiet_hours_start, '22:00') AS "quietHoursStart",
+       COALESCE(quiet_hours_end, '07:00') AS "quietHoursEnd",
        updated_at AS "updatedAt"
      FROM user_notification_preferences
      WHERE user_id = $1 LIMIT 1`,
@@ -99,6 +138,12 @@ export async function getUserNotificationPreferences(
       productEnabled: true,
       promotionEnabled: false,
       systemEnabled: true,
+      soundEnabled: true,
+      vibrationEnabled: true,
+      hideMessagePreviews: false,
+      quietHoursEnabled: false,
+      quietHoursStart: "22:00",
+      quietHoursEnd: "07:00",
     }
   );
 }
@@ -118,13 +163,21 @@ export async function updateUserNotificationPreferences(
     promotionEnabled: patch.promotionEnabled ?? cur.promotionEnabled,
     // Essential security/system updates stay enabled unless server policy allows override
     systemEnabled: patch.systemEnabled ?? cur.systemEnabled,
+    soundEnabled: patch.soundEnabled ?? cur.soundEnabled,
+    vibrationEnabled: patch.vibrationEnabled ?? cur.vibrationEnabled,
+    hideMessagePreviews: patch.hideMessagePreviews ?? cur.hideMessagePreviews,
+    quietHoursEnabled: patch.quietHoursEnabled ?? cur.quietHoursEnabled,
+    quietHoursStart: patch.quietHoursStart ?? cur.quietHoursStart,
+    quietHoursEnd: patch.quietHoursEnd ?? cur.quietHoursEnd,
   };
 
   await dbQuery(
     `INSERT INTO user_notification_preferences (
        user_id, push_enabled, message_enabled, wallet_enabled,
-       order_enabled, rental_enabled, product_enabled, promotion_enabled, system_enabled, updated_at
-     ) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,NOW())
+       order_enabled, rental_enabled, product_enabled, promotion_enabled, system_enabled,
+       sound_enabled, vibration_enabled, hide_message_previews,
+       quiet_hours_enabled, quiet_hours_start, quiet_hours_end, updated_at
+     ) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,NOW())
      ON CONFLICT (user_id) DO UPDATE SET
        push_enabled = EXCLUDED.push_enabled,
        message_enabled = EXCLUDED.message_enabled,
@@ -134,6 +187,12 @@ export async function updateUserNotificationPreferences(
        product_enabled = EXCLUDED.product_enabled,
        promotion_enabled = EXCLUDED.promotion_enabled,
        system_enabled = EXCLUDED.system_enabled,
+       sound_enabled = EXCLUDED.sound_enabled,
+       vibration_enabled = EXCLUDED.vibration_enabled,
+       hide_message_previews = EXCLUDED.hide_message_previews,
+       quiet_hours_enabled = EXCLUDED.quiet_hours_enabled,
+       quiet_hours_start = EXCLUDED.quiet_hours_start,
+       quiet_hours_end = EXCLUDED.quiet_hours_end,
        updated_at = NOW()`,
     [
       userId,
@@ -145,6 +204,12 @@ export async function updateUserNotificationPreferences(
       next.productEnabled,
       next.promotionEnabled,
       next.systemEnabled,
+      next.soundEnabled,
+      next.vibrationEnabled,
+      next.hideMessagePreviews,
+      next.quietHoursEnabled,
+      next.quietHoursStart,
+      next.quietHoursEnd,
     ]
   );
 
@@ -344,8 +409,22 @@ export async function dispatchUserNotification(params: {
     return { notificationId, pushSentCount: 0, pushFailedCount: 0 };
   }
 
-  const fcmKey = process.env.FCM_SERVER_KEY;
-  if (!fcmKey) {
+  // Respect Quiet Hours for non-essential pushes (never suppress critical wallet/security alerts)
+  if (
+    !isEssential &&
+    prefs.quietHoursEnabled &&
+    isWithinQuietHours(prefs.quietHoursStart, prefs.quietHoursEnd)
+  ) {
+    await dbQuery(
+      `INSERT INTO notification_delivery_logs (id, notification_id, campaign_id, user_id, delivery_status, error_code)
+       VALUES ($1, $2, $3, $4, 'skipped_quiet_hours', 'QUIET_HOURS_ACTIVE')`,
+      [
+        `ndl-${crypto.randomUUID().slice(0, 10)}`,
+        notificationId,
+        params.campaignId ?? null,
+        params.userId,
+      ]
+    ).catch(() => {});
     return { notificationId, pushSentCount: 0, pushFailedCount: 0 };
   }
 
@@ -374,91 +453,72 @@ export async function dispatchUserNotification(params: {
   let pushSentCount = 0;
   let pushFailedCount = 0;
   const channelId = CHANNEL_BY_CATEGORY[category] ?? "shiromeda_system";
+  // Privacy mode: hide private chat content from device lock screen when enabled
+  const pushBody =
+    category === "messages" && prefs.hideMessagePreviews
+      ? "Open Shiromeda to view this message."
+      : params.body;
 
   for (const dev of tokens) {
-    try {
-      const fcmRes = await fetch("https://fcm.googleapis.com/fcm/send", {
-        method: "POST",
-        headers: {
-          "Content-Type": "application/json",
-          Authorization: `key=${fcmKey}`,
-        },
-        body: JSON.stringify({
-          to: dev.fcm_token,
-          priority: priority === "high" || priority === "urgent" ? "high" : "normal",
-          notification: {
-            title: params.title.slice(0, 120),
-            body: params.body.slice(0, 180),
-            android_channel_id: channelId,
-            image: params.imageUrl ?? undefined,
-          },
-          data: {
-            notificationId: notificationId ?? "",
-            type: params.type,
-            category,
-            targetType: params.targetType ?? "",
-            targetId: params.targetId ?? "",
-            deepLink: safeDeepLink ?? "",
-          },
-        }),
-      });
+    const result = await sendFcmPushMessage({
+      token: dev.fcm_token,
+      title: params.title,
+      body: pushBody,
+      channelId,
+      priority,
+      imageUrl: params.imageUrl,
+      soundEnabled: prefs.soundEnabled,
+      vibrationEnabled: prefs.vibrationEnabled,
+      data: {
+        notificationId: notificationId ?? "",
+        type: params.type,
+        category,
+        priority,
+        targetType: params.targetType ?? "",
+        targetId: params.targetId ?? "",
+        deepLink: safeDeepLink ?? "",
+        channelId,
+      },
+    });
 
-      const payload = (await fcmRes.json().catch(() => ({}))) as {
-        success?: number;
-        results?: { message_id?: string; error?: string }[];
-      };
-      const firstResult = payload.results?.[0];
-      if (fcmRes.ok && (payload.success ?? 0) > 0) {
-        pushSentCount++;
-        await dbQuery(
-          `INSERT INTO notification_delivery_logs (id, notification_id, campaign_id, user_id, device_id, delivery_status, provider_message_id)
-           VALUES ($1,$2,$3,$4,$5,'sent',$6)`,
-          [
-            `ndl-${crypto.randomUUID().slice(0, 10)}`,
-            notificationId,
-            params.campaignId ?? null,
-            params.userId,
-            dev.id || null,
-            firstResult?.message_id ?? null,
-          ]
-        ).catch(() => {});
-      } else {
-        pushFailedCount++;
-        const errCode = firstResult?.error || `HTTP_${fcmRes.status}`;
-        const isPermanentInvalid =
-          errCode === "NotRegistered" || errCode === "InvalidRegistration";
-        if (isPermanentInvalid && dev.id) {
-          await deactivateUserDevice({
-            userId: params.userId,
-            deviceIdOrToken: dev.id,
-          }).catch(() => {});
-        }
-        await dbQuery(
-          `INSERT INTO notification_delivery_logs (id, notification_id, campaign_id, user_id, device_id, delivery_status, error_code)
-           VALUES ($1,$2,$3,$4,$5,$6,$7)`,
-          [
-            `ndl-${crypto.randomUUID().slice(0, 10)}`,
-            notificationId,
-            params.campaignId ?? null,
-            params.userId,
-            dev.id || null,
-            isPermanentInvalid ? "invalid_token" : "failed",
-            errCode,
-          ]
-        ).catch(() => {});
-      }
-    } catch (err) {
-      pushFailedCount++;
+    if (!result.configured) {
+      break;
+    }
+
+    if (result.ok) {
+      pushSentCount++;
       await dbQuery(
-        `INSERT INTO notification_delivery_logs (id, notification_id, campaign_id, user_id, device_id, delivery_status, error_code)
-         VALUES ($1,$2,$3,$4,$5,'failed',$6)`,
+        `INSERT INTO notification_delivery_logs (id, notification_id, campaign_id, user_id, device_id, delivery_status, provider_message_id)
+         VALUES ($1,$2,$3,$4,$5,'sent',$6)`,
         [
           `ndl-${crypto.randomUUID().slice(0, 10)}`,
           notificationId,
           params.campaignId ?? null,
           params.userId,
           dev.id || null,
-          err instanceof Error ? err.message.slice(0, 80) : "NETWORK_ERROR",
+          result.providerMessageId ?? null,
+        ]
+      ).catch(() => {});
+    } else {
+      pushFailedCount++;
+      if (result.isInvalidToken && dev.id) {
+        await deactivateUserDevice({
+          userId: params.userId,
+          deviceIdOrToken: dev.id,
+        }).catch(() => {});
+      }
+      await dbQuery(
+        `INSERT INTO notification_delivery_logs (id, notification_id, campaign_id, user_id, device_id, delivery_status, error_code, error_message)
+         VALUES ($1,$2,$3,$4,$5,$6,$7,$8)`,
+        [
+          `ndl-${crypto.randomUUID().slice(0, 10)}`,
+          notificationId,
+          params.campaignId ?? null,
+          params.userId,
+          dev.id || null,
+          result.isInvalidToken ? "invalid_token" : "failed",
+          result.errorCode ?? "FCM_FAILED",
+          result.errorMessage ?? null,
         ]
       ).catch(() => {});
     }

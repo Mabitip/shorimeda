@@ -1,11 +1,9 @@
 import 'package:flutter/material.dart';
-import '../core/theme/shiromeda_colors.dart';
 import '../core/theme/shiromeda_palette.dart';
 import 'tibeb_pattern.dart';
 
-/// Traditional Ethiopian Tibeb-styled segmented Rent / Buy selector
-/// with subtle diamond woven filigree, Deep Green & Ethiopian Gold accents,
-/// and a matching heritage Explore All button.
+/// Sleek Shiromeda Rent / Buy segmented pill selector paired with a matching
+/// Ethiopian Gold & Green Explore All action button.
 class TibebModeBar extends StatelessWidget {
   const TibebModeBar({
     super.key,
@@ -28,68 +26,54 @@ class TibebModeBar extends StatelessWidget {
       children: [
         Expanded(
           child: Container(
+            padding: const EdgeInsets.all(4),
             decoration: BoxDecoration(
-              color: palette.cardBackground,
-              borderRadius: BorderRadius.circular(16),
+              color: palette.isDark
+                  ? palette.elevatedSurface
+                  : const Color(0xFFF3F0E8),
+              borderRadius: BorderRadius.circular(14),
               border: Border.all(
-                color: ShiromedaColors.ethiopianGold.withValues(alpha: 0.42),
-                width: 1.2,
+                color: palette.isDark
+                    ? palette.border
+                    : ShiromedaColors.ethiopianGold.withValues(alpha: 0.25),
               ),
-              boxShadow: [
-                BoxShadow(
-                  color: ShiromedaColors.deepGreen.withValues(alpha: 0.06),
-                  blurRadius: 12,
-                  offset: const Offset(0, 4),
+            ),
+            child: Row(
+              children: [
+                Expanded(
+                  child: TibebOptionButton(
+                    label: 'Rent',
+                    icon: Icons.access_time_rounded,
+                    selected: isRentSelected,
+                    gradientColors: palette.isDark
+                        ? [palette.primaryAction, palette.primaryGreen]
+                        : const [
+                            ShiromedaColors.deepGreen,
+                            ShiromedaColors.deepGreenLight,
+                          ],
+                    borderColor: ShiromedaColors.ethiopianGold,
+                    patternColor: ShiromedaColors.ethiopianGold,
+                    inactiveAccentColor: palette.primaryText,
+                    onTap: onSelectRent,
+                  ),
+                ),
+                const SizedBox(width: 4),
+                Expanded(
+                  child: TibebOptionButton(
+                    label: 'Buy',
+                    icon: Icons.shopping_bag_outlined,
+                    selected: !isRentSelected,
+                    gradientColors: const [
+                      ShiromedaColors.ethiopianGold,
+                      ShiromedaColors.ethiopianGoldDark,
+                    ],
+                    borderColor: ShiromedaColors.deepGreen,
+                    patternColor: Colors.white,
+                    inactiveAccentColor: palette.primaryText,
+                    onTap: onSelectBuy,
+                  ),
                 ),
               ],
-            ),
-            child: ClipRRect(
-              borderRadius: BorderRadius.circular(15),
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  const TibebWovenStrip(height: 3.5),
-                  Padding(
-                    padding: const EdgeInsets.all(4),
-                    child: Row(
-                      children: [
-                        Expanded(
-                          child: TibebOptionButton(
-                            label: 'Rent',
-                            icon: Icons.event_available_rounded,
-                            selected: isRentSelected,
-                            gradientColors: const [
-                              ShiromedaColors.deepGreen,
-                              ShiromedaColors.deepGreenLight,
-                            ],
-                            borderColor: ShiromedaColors.ethiopianGold,
-                            patternColor: ShiromedaColors.ethiopianGold,
-                            inactiveAccentColor: ShiromedaColors.deepGreen,
-                            onTap: onSelectRent,
-                          ),
-                        ),
-                        const SizedBox(width: 5),
-                        Expanded(
-                          child: TibebOptionButton(
-                            label: 'Buy',
-                            icon: Icons.shopping_bag_rounded,
-                            selected: !isRentSelected,
-                            gradientColors: const [
-                              ShiromedaColors.ethiopianGold,
-                              ShiromedaColors.ethiopianGoldDark,
-                            ],
-                            borderColor: ShiromedaColors.deepGreen,
-                            patternColor: Colors.white,
-                            inactiveAccentColor:
-                                ShiromedaColors.ethiopianGoldDark,
-                            onTap: onSelectBuy,
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
-                ],
-              ),
             ),
           ),
         ),
@@ -134,9 +118,9 @@ class TibebOptionButton extends StatelessWidget {
         borderRadius: BorderRadius.circular(11),
         onTap: onTap,
         child: AnimatedContainer(
-          duration: const Duration(milliseconds: 220),
+          duration: const Duration(milliseconds: 200),
           curve: Curves.easeOutCubic,
-          height: compact ? 38 : 42,
+          height: compact ? 36 : 40,
           decoration: BoxDecoration(
             gradient: selected
                 ? LinearGradient(
@@ -145,20 +129,14 @@ class TibebOptionButton extends StatelessWidget {
                     end: Alignment.bottomRight,
                   )
                 : null,
-            color: selected ? null : palette.inputBackground,
+            color: selected ? null : Colors.transparent,
             borderRadius: BorderRadius.circular(11),
-            border: Border.all(
-              color: selected
-                  ? borderColor.withValues(alpha: 0.72)
-                  : palette.border,
-              width: selected ? 1.2 : 1,
-            ),
-            boxShadow: selected
+            boxShadow: selected && !palette.isDark
                 ? [
                     BoxShadow(
-                      color: gradientColors.first.withValues(alpha: 0.24),
-                      blurRadius: 8,
-                      offset: const Offset(0, 3),
+                      color: gradientColors.first.withValues(alpha: 0.2),
+                      blurRadius: 6,
+                      offset: const Offset(0, 2),
                     ),
                   ]
                 : null,
@@ -172,7 +150,7 @@ class TibebOptionButton extends StatelessWidget {
                   Positioned.fill(
                     child: TibebPattern(
                       color: patternColor,
-                      opacity: 0.22,
+                      opacity: 0.14,
                       cellSize: 18,
                       vertical: false,
                     ),
@@ -195,26 +173,10 @@ class TibebOptionButton extends StatelessWidget {
                           style: TextStyle(
                             fontSize: compact ? 13 : 13.5,
                             fontWeight: FontWeight.w700,
-                            letterSpacing: 0.2,
-                            color: selected
-                                ? Colors.white
-                                : palette.primaryText,
+                            letterSpacing: 0.15,
+                            color: selected ? Colors.white : palette.primaryText,
                           ),
                         ),
-                        if (selected) ...[
-                          const SizedBox(width: 5),
-                          Transform.rotate(
-                            angle: 0.785398, // 45 deg diamond gem
-                            child: Container(
-                              width: 5,
-                              height: 5,
-                              decoration: BoxDecoration(
-                                color: patternColor,
-                                borderRadius: BorderRadius.circular(1),
-                              ),
-                            ),
-                          ),
-                        ],
                       ],
                     ),
                   ),
@@ -239,48 +201,38 @@ class _TibebExploreButton extends StatelessWidget {
     return Material(
       color: Colors.transparent,
       child: InkWell(
-        borderRadius: BorderRadius.circular(16),
+        borderRadius: BorderRadius.circular(14),
         onTap: onTap,
         child: Container(
-          height: 54,
-          padding: const EdgeInsets.symmetric(horizontal: 12),
+          height: 48,
+          padding: const EdgeInsets.symmetric(horizontal: 11),
           decoration: BoxDecoration(
-            gradient: const LinearGradient(
-              colors: [
-                ShiromedaColors.ethiopianGoldSoft,
-                Color(0xFFFFFFFF),
-              ],
-              begin: Alignment.topCenter,
-              end: Alignment.bottomCenter,
-            ),
-            borderRadius: BorderRadius.circular(16),
+            color: palette.isDark
+                ? palette.elevatedSurface
+                : const Color(0xFFFAF4E6),
+            borderRadius: BorderRadius.circular(14),
             border: Border.all(
-              color: ShiromedaColors.ethiopianGold.withValues(alpha: 0.65),
-              width: 1.2,
+              color: palette.goldAccent.withValues(alpha: 0.55),
+              width: 1.1,
             ),
-            boxShadow: [
-              BoxShadow(
-                color: ShiromedaColors.ethiopianGold.withValues(alpha: 0.12),
-                blurRadius: 10,
-                offset: const Offset(0, 3),
-              ),
-            ],
           ),
           child: Column(
             mainAxisAlignment: MainAxisAlignment.center,
             children: [
               Icon(
-                Icons.auto_awesome_mosaic_rounded,
+                Icons.grid_view_rounded,
                 size: 16,
-                color: palette.primaryGreen,
+                color: palette.isDark
+                    ? palette.goldAccent
+                    : ShiromedaColors.ethiopianGoldDark,
               ),
               const SizedBox(height: 2),
               Text(
                 'Explore All',
                 style: TextStyle(
-                  fontSize: 11.5,
+                  fontSize: 10.5,
                   fontWeight: FontWeight.w700,
-                  color: palette.primaryGreen,
+                  color: palette.primaryText,
                 ),
               ),
             ],

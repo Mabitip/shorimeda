@@ -1,7 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 import 'package:image_picker/image_picker.dart';
-import '../../../core/theme/shiromeda_colors.dart';
+import '../../../core/theme/shiromeda_palette.dart';
 import '../../../core/utils/validators.dart';
 import '../../../models/category_model.dart';
 import '../../../models/product_model.dart';
@@ -386,6 +386,7 @@ class ProductFormState extends State<ProductForm> {
 
   @override
   Widget build(BuildContext context) {
+    final palette = context.palette;
     return Form(
       key: _formKey,
       onChanged: _notifyChanged,
@@ -396,23 +397,21 @@ class ProductFormState extends State<ProductForm> {
           Container(
             padding: const EdgeInsets.all(14),
             decoration: BoxDecoration(
-              color: Colors.white,
+              color: palette.cardBackground,
               borderRadius: BorderRadius.circular(14),
               border: Border.all(
-                color: _listingTypeError
-                    ? ShiromedaColors.error
-                    : ShiromedaColors.border,
+                color: _listingTypeError ? palette.error : palette.border,
               ),
             ),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                const Text(
+                Text(
                   'What do you want to do with this product? *',
                   style: TextStyle(
                     fontWeight: FontWeight.w700,
                     fontSize: 14,
-                    color: ShiromedaColors.deepGreenDark,
+                    color: palette.primaryText,
                   ),
                 ),
                 const SizedBox(height: 10),
@@ -420,12 +419,16 @@ class ProductFormState extends State<ProductForm> {
                   children: [
                     Expanded(
                       child: ChoiceChip(
-                        selectedColor:
-                            ShiromedaColors.deepGreen.withValues(alpha: 0.14),
-                        label: const Center(
+                        selectedColor: palette.primaryAction,
+                        label: Center(
                           child: Text(
                             'Rent this product',
-                            style: TextStyle(fontWeight: FontWeight.w600),
+                            style: TextStyle(
+                              fontWeight: FontWeight.w600,
+                              color: _listingType == ListingType.rent
+                                  ? Colors.white
+                                  : palette.primaryText,
+                            ),
                           ),
                         ),
                         selected: _listingType == ListingType.rent,
@@ -444,12 +447,16 @@ class ProductFormState extends State<ProductForm> {
                     const SizedBox(width: 10),
                     Expanded(
                       child: ChoiceChip(
-                        selectedColor: ShiromedaColors.ethiopianGold
-                            .withValues(alpha: 0.2),
-                        label: const Center(
+                        selectedColor: palette.goldAccent,
+                        label: Center(
                           child: Text(
                             'Sell this product',
-                            style: TextStyle(fontWeight: FontWeight.w600),
+                            style: TextStyle(
+                              fontWeight: FontWeight.w600,
+                              color: _listingType == ListingType.buy
+                                  ? ShiromedaColors.deepGreenDark
+                                  : palette.primaryText,
+                            ),
                           ),
                         ),
                         selected: _listingType == ListingType.buy,
@@ -767,11 +774,11 @@ class ProductFormState extends State<ProductForm> {
           Card(
             child: ListTile(
               onTap: _selectLocation,
-              leading: const CircleAvatar(
-                backgroundColor: ShiromedaColors.deepGreenSoft,
+              leading: CircleAvatar(
+                backgroundColor: palette.greenSoft,
                 child: Icon(
                   Icons.location_on_outlined,
-                  color: ShiromedaColors.deepGreen,
+                  color: palette.primaryGreen,
                 ),
               ),
               title: const Text(
@@ -783,9 +790,9 @@ class ProductFormState extends State<ProductForm> {
                 children: [
                   Text(
                     _locationDetails.publicDisplay,
-                    style: const TextStyle(
+                    style: TextStyle(
                       fontWeight: FontWeight.w600,
-                      color: ShiromedaColors.deepGreen,
+                      color: palette.primaryGreen,
                     ),
                   ),
                   Text(
@@ -908,8 +915,8 @@ class ProductFormState extends State<ProductForm> {
               child: LinearProgressIndicator(
                 value: widget.uploadProgress > 0 ? widget.uploadProgress : null,
                 minHeight: 7,
-                color: ShiromedaColors.ethiopianGold,
-                backgroundColor: ShiromedaColors.surfaceAlt,
+                color: palette.goldAccent,
+                backgroundColor: palette.inputBackground,
               ),
             ),
             const SizedBox(height: 8),
@@ -925,12 +932,12 @@ class ProductFormState extends State<ProductForm> {
             Container(
               padding: const EdgeInsets.all(12),
               decoration: BoxDecoration(
-                color: ShiromedaColors.errorSoft,
+                color: palette.errorSoft,
                 borderRadius: BorderRadius.circular(12),
               ),
               child: Text(
                 widget.errorText!,
-                style: const TextStyle(color: ShiromedaColors.error),
+                style: TextStyle(color: palette.error),
               ),
             ),
             const SizedBox(height: 12),

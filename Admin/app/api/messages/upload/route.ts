@@ -4,13 +4,49 @@ import path from "node:path";
 import { NextRequest, NextResponse } from "next/server";
 import { requireMarketplaceUser } from "@/lib/chat/chat-helpers";
 
-const ALLOWED_MIME_TYPES = new Set([
-  "image/jpeg",
-  "image/jpg",
-  "image/png",
-  "image/webp",
-]);
-const MAX_FILE_BYTES = 5 * 1024 * 1024; // 5 MB max per chat image
+const MIME_EXT: Record<string, { ext: string; maxBytes: number }> = {
+  "image/jpeg": { ext: ".jpg", maxBytes: 5 * 1024 * 1024 },
+  "image/jpg": { ext: ".jpg", maxBytes: 5 * 1024 * 1024 },
+  "image/png": { ext: ".png", maxBytes: 5 * 1024 * 1024 },
+  "image/webp": { ext: ".webp", maxBytes: 5 * 1024 * 1024 },
+  "video/mp4": { ext: ".mp4", maxBytes: 25 * 1024 * 1024 },
+  "video/quicktime": { ext: ".mov", maxBytes: 25 * 1024 * 1024 },
+  "video/webm": { ext: ".webm", maxBytes: 25 * 1024 * 1024 },
+  "audio/mp4": { ext: ".m4a", maxBytes: 10 * 1024 * 1024 },
+  "audio/m4a": { ext: ".m4a", maxBytes: 10 * 1024 * 1024 },
+  "audio/x-m4a": { ext: ".m4a", maxBytes: 10 * 1024 * 1024 },
+  "audio/aac": { ext: ".aac", maxBytes: 10 * 1024 * 1024 },
+  "audio/mpeg": { ext: ".mp3", maxBytes: 10 * 1024 * 1024 },
+  "audio/ogg": { ext: ".ogg", maxBytes: 10 * 1024 * 1024 },
+  "audio/wav": { ext: ".wav", maxBytes: 10 * 1024 * 1024 },
+  "audio/webm": { ext: ".webm", maxBytes: 10 * 1024 * 1024 },
+  "application/pdf": { ext: ".pdf", maxBytes: 10 * 1024 * 1024 },
+  "application/msword": { ext: ".doc", maxBytes: 10 * 1024 * 1024 },
+  "application/vnd.openxmlformats-officedocument.wordprocessingml.document": {
+    ext: ".docx",
+    maxBytes: 10 * 1024 * 1024,
+  },
+  "text/plain": { ext: ".txt", maxBytes: 2 * 1024 * 1024 },
+};
+
+const EXT_FALLBACK_MIME: Record<string, string> = {
+  ".jpg": "image/jpeg",
+  ".jpeg": "image/jpeg",
+  ".png": "image/png",
+  ".webp": "image/webp",
+  ".mp4": "video/mp4",
+  ".mov": "video/quicktime",
+  ".webm": "video/webm",
+  ".m4a": "audio/mp4",
+  ".aac": "audio/aac",
+  ".mp3": "audio/mpeg",
+  ".ogg": "audio/ogg",
+  ".wav": "audio/wav",
+  ".pdf": "application/pdf",
+  ".doc": "application/msword",
+  ".docx": "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+  ".txt": "text/plain",
+};
 
 export async function POST(req: NextRequest) {
   const user = await requireMarketplaceUser(req);
@@ -39,6 +75,12 @@ export async function POST(req: NextRequest) {
     );
   }
 
+  const durationRaw = formData.get("durationSeconds");
+  const durationSeconds =
+    durationRaw != null && !Number.isNaN(Number(durationRaw))
+      ? Math.max(0, Math.round(Number(durationRaw)))
+      : null;
+
   const uploadDir = path.join(process.cwd(), "public", "uploads", "chat");
   fs.mkdirSync(uploadDir, { recursive: true });
 
@@ -46,31 +88,44 @@ export async function POST(req: NextRequest) {
     fileUrl: string;
     fileType: string;
     fileSize: number;
+    durationSeconds?: number;
   }> = [];
 
   for (const file of files) {
-    const mime = (file.type || "image/jpeg").toLowerCase();
-    if (!ALLOWED_MIME_TYPES.has(mime)) {
-      return NextResponse.json(
-        { error: `Unsupported file type (${mime}). Allowed: JPEG, PNG, WEBP.` },
-        { status: 400 }
-      );
+    const extHint = path.extname(file.name || "").toLowerCase();
+    let mime = (file.type || "").toLowerCase().trim();
+    if (!mime || mime === "application/octet-stream") {
+      mime = EXT_FALLBACK_MIME[extHint] ?? "";
     }
-    if (file.size > MAX_FILE_BYTES) {
+
+    const rule = MIME_EXT[mime];
+    if (!rule) {
       return NextResponse.json(
-        { error: "Attachment exceeds 5 MB limit." },
+        {
+          error: `Unsupported file type (${mime || extHint || "unknown"}). Allowed: images, MP4/MOV video, M4A/MP3/AAC/WAV voice, PDF/DOC/DOCX/TXT.`,
+        },
         { status: 400 }
       );
     }
 
-    const ext = mime === "image/png" ? ".png" : mime === "image/webp" ? ".webp" : ".jpg";
-    const safeName = `${Date.now()}-${crypto.randomUUID().slice(0, 8)}${ext}`;
+    if (file.size <= 0 || file.size > rule.maxBytes) {
+      return NextResponse.json(
+        {
+          error: `File "${file.name}" exceeds maximum allowed size (${Math.round(rule.maxBytes / (1024 * 1024))} MB).`,
+        },
+        { status: 400 }
+      );
+    }
+
+    const safeName = `${Date.now()}-${crypto.randomUUID().slice(0, 8)}${rule.ext}`;
     const buf = Buffer.from(await file.arrayBuffer());
     fs.writeFileSync(path.join(uploadDir, safeName), buf);
+
     uploaded.push({
       fileUrl: `/uploads/chat/${safeName}`,
       fileType: mime,
       fileSize: file.size,
+      ...(durationSeconds !== null ? { durationSeconds } : {}),
     });
   }
 

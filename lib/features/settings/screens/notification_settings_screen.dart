@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import '../../../core/theme/shiromeda_palette.dart';
 import '../providers/settings_providers.dart';
 import '../widgets/settings_section.dart';
 import '../widgets/settings_tile.dart';
@@ -166,6 +167,70 @@ class NotificationSettingsScreen extends ConsumerWidget {
                     notifier.update(s.copyWith(systemNotifications: v)),
               ),
             ],
+          ),
+          const SizedBox(height: 16),
+          SettingsSection(
+            title: 'Sound, Privacy & Quiet Hours',
+            children: [
+              SettingsSwitchTile(
+                icon: Icons.volume_up_outlined,
+                title: 'Notification Sound',
+                subtitle: 'Play alert tone for incoming messages and updates',
+                value: s.soundEnabled,
+                onChanged: (v) =>
+                    notifier.update(s.copyWith(soundEnabled: v)),
+              ),
+              SettingsSwitchTile(
+                icon: Icons.vibration_rounded,
+                title: 'Vibration',
+                subtitle: 'Vibrate on high-priority wallet, order, and chat alerts',
+                value: s.vibrationEnabled,
+                onChanged: (v) =>
+                    notifier.update(s.copyWith(vibrationEnabled: v)),
+              ),
+              SettingsSwitchTile(
+                icon: Icons.visibility_off_outlined,
+                title: 'Hide Message Previews',
+                subtitle: 'Mask chat text on lock-screen push notifications',
+                value: s.notificationPrivacy,
+                onChanged: (v) =>
+                    notifier.update(s.copyWith(notificationPrivacy: v)),
+              ),
+              SettingsSwitchTile(
+                icon: Icons.bedtime_outlined,
+                title: 'Quiet Hours (${s.quietHoursStart} – ${s.quietHoursEnd})',
+                subtitle: 'Silence optional non-urgent pushes overnight',
+                value: s.quietHoursEnabled,
+                onChanged: (v) =>
+                    notifier.update(s.copyWith(quietHoursEnabled: v)),
+              ),
+            ],
+          ),
+          const SizedBox(height: 14),
+          Container(
+            padding: const EdgeInsets.all(12),
+            decoration: BoxDecoration(
+              color: context.palette.secondaryBackground,
+              borderRadius: BorderRadius.circular(12),
+              border: Border.all(color: context.palette.border),
+            ),
+            child: Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Icon(
+                  Icons.info_outline_rounded,
+                  size: 18,
+                  color: context.palette.primaryGreen,
+                ),
+                const SizedBox(width: 8),
+                Expanded(
+                  child: Text(
+                    'Critical wallet ledger confirmations and account security alerts are always recorded in your In-App Notification Center even when optional push settings are paused.',
+                    style: Theme.of(context).textTheme.bodySmall,
+                  ),
+                ),
+              ],
+            ),
           ),
         ],
       ),

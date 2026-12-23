@@ -1,6 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import '../../core/theme/shiromeda_colors.dart';
+import '../../core/theme/shiromeda_palette.dart';
 import '../../core/utils/validators.dart';
 import '../../providers/auth_provider.dart';
 import '../../widgets/password_strength_meter.dart';
@@ -61,6 +61,7 @@ class _ChangePasswordScreenState extends ConsumerState<ChangePasswordScreen> {
   @override
   Widget build(BuildContext context) {
     final auth = ref.watch(authProvider);
+    final palette = context.palette;
 
     return Scaffold(
       appBar: AppBar(title: const Text('Change Password')),
@@ -74,22 +75,22 @@ class _ChangePasswordScreenState extends ConsumerState<ChangePasswordScreen> {
               Container(
                 padding: const EdgeInsets.all(14),
                 decoration: BoxDecoration(
-                  color: ShiromedaColors.deepGreenSoft,
+                  color: palette.greenSoft,
                   borderRadius: BorderRadius.circular(14),
                 ),
-                child: const Row(
+                child: Row(
                   children: [
                     Icon(
                       Icons.security_rounded,
-                      color: ShiromedaColors.deepGreen,
+                      color: palette.primaryGreen,
                     ),
-                    SizedBox(width: 10),
+                    const SizedBox(width: 10),
                     Expanded(
                       child: Text(
                         'Use a strong unique password with uppercase, lowercase, and numbers to protect your wallet and listings.',
                         style: TextStyle(
                           fontSize: 12.5,
-                          color: ShiromedaColors.deepGreen,
+                          color: palette.primaryGreen,
                         ),
                       ),
                     ),
@@ -101,12 +102,12 @@ class _ChangePasswordScreenState extends ConsumerState<ChangePasswordScreen> {
                 Container(
                   padding: const EdgeInsets.all(12),
                   decoration: BoxDecoration(
-                    color: ShiromedaColors.errorSoft,
+                    color: palette.errorSoft,
                     borderRadius: BorderRadius.circular(12),
                   ),
                   child: Text(
                     auth.error!,
-                    style: const TextStyle(color: ShiromedaColors.error),
+                    style: TextStyle(color: palette.error),
                   ),
                 ),
                 const SizedBox(height: 14),

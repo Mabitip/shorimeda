@@ -56,6 +56,9 @@ export default function NotificationsPage() {
   const queryClient = useQueryClient();
 
   const [page, setPage] = React.useState(1);
+  const [recordsPage, setRecordsPage] = React.useState(1);
+  const [recordsSearch, setRecordsSearch] = React.useState("");
+  const [recordsCategory, setRecordsCategory] = React.useState("all");
   const [confirmBroadcast, setConfirmBroadcast] =
     React.useState<NotificationSendInput | null>(null);
   const [previewOpen, setPreviewOpen] = React.useState(false);
@@ -75,6 +78,34 @@ export default function NotificationsPage() {
         "/api/admin/notifications",
         { params: { page, limit: 20 } }
       ),
+  });
+
+  const recordsQuery = useQuery({
+    queryKey: ["admin-notification-records", recordsPage, recordsSearch, recordsCategory],
+    queryFn: () =>
+      adminApiFetch<
+        PaginatedResponse<{
+          id: string;
+          userId: string;
+          userName: string;
+          userEmail: string;
+          type: string;
+          category: string;
+          priority: string;
+          title: string;
+          body: string;
+          isRead: boolean;
+          pushDeliveryStatus: string;
+          createdAt: string;
+        }>
+      >("/api/admin/notifications/records", {
+        params: {
+          page: recordsPage,
+          limit: 15,
+          search: recordsSearch || undefined,
+          category: recordsCategory !== "all" ? recordsCategory : undefined,
+        },
+      }),
   });
 
   const form = useForm<NotificationSendInput>({
@@ -385,7 +416,7 @@ export default function NotificationsPage() {
         </Card>
       </div>
 
-      {/* Compose / Schedule Campaign */}
+      {/* Quick Templates + Compose / Schedule Campaign */}
       <Card>
         <CardHeader>
           <CardTitle>Compose &amp; Target Notification</CardTitle>
@@ -394,6 +425,53 @@ export default function NotificationsPage() {
           </CardDescription>
         </CardHeader>
         <CardContent>
+          <div className="mb-4 flex flex-wrap items-center gap-2">
+            <span className="text-[11px] font-semibold uppercase tracking-wide text-[#737B75]">
+              Templates:
+            </span>
+            {[
+              {
+                label: "Festival Collection",
+                title: "Timket Cultural Attire Highlights",
+                message: "Explore newly curated handwoven Habesha Kemis & Netela arrivals now.",
+                type: "promotional" as const,
+                priority: "normal" as const,
+                deepLink: "/discover",
+              },
+              {
+                label: "Rental Reminder",
+                title: "Manage Your Rental Listings",
+                message: "Keep your rental availability and pricing updated for upcoming celebrations.",
+                type: "order" as const,
+                priority: "normal" as const,
+                deepLink: "/my-products",
+              },
+              {
+                label: "Security Notice",
+                title: "Shiromeda Security Reminder",
+                message: "Review your active devices and keep your password up to date.",
+                type: "system" as const,
+                priority: "high" as const,
+                deepLink: "/settings/security",
+              },
+            ].map((tpl) => (
+              <Button
+                key={tpl.label}
+                type="button"
+                size="sm"
+                variant="outline"
+                onClick={() => {
+                  form.setValue("title", tpl.title);
+                  form.setValue("message", tpl.message);
+                  form.setValue("type", tpl.type);
+                  form.setValue("priority", tpl.priority);
+                  form.setValue("deepLink", tpl.deepLink);
+                }}
+              >
+                {tpl.label}
+              </Button>
+            ))}
+          </div>
           <form
             onSubmit={form.handleSubmit(onFormSubmit)}
             className="grid grid-cols-1 gap-4 sm:grid-cols-3"
@@ -561,6 +639,108 @@ export default function NotificationsPage() {
         onRetry={() => historyQuery.refetch()}
         exportFilename="shiromeda-notifications.csv"
       />
+
+      {/* User Notification Records & Push Delivery Logs */}
+      <Card>
+        <CardHeader>
+          <CardTitle>Notification Delivery Records</CardTitle>
+          <CardDescription>
+            Audit individual PostgreSQL notification records, read state, and FCM push status.
+          </CardDescription>
+        </CardHeader>
+        <CardContent className="space-y-3">
+          <div className="flex flex-wrap gap-2">
+            <Input
+              className="max-w-xs"
+              placeholder="Search user, title, or message..."
+              value={recordsSearch}
+              onChange={(e) => {
+                setRecordsSearch(e.target.value);
+                setRecordsPage(1);
+              }}
+            />
+            <Select
+              className="w-44"
+              value={recordsCategory}
+              onChange={(e) => {
+                setRecordsCategory(e.target.value);
+                setRecordsPage(1);
+              }}
+            >
+              <option value="all">All Categories</option>
+              <option value="messages">Messages</option>
+              <option value="wallet">Wallet</option>
+              <option value="orders">Orders &amp; Rentals</option>
+              <option value="products">Products</option>
+              <option value="promotions">Promotions</option>
+              <option value="system">System &amp; Security</option>
+            </Select>
+          </div>
+          <DataTable
+            columns={[
+              {
+                key: "title",
+                header: "Notification",
+                render: (r) => (
+                  <div className="max-w-xs">
+                    <p className="truncate font-semibold text-[#202820]">{r.title}</p>
+                    <p className="truncate text-[11px] text-[#737B75]">{r.body}</p>
+                  </div>
+                ),
+              },
+              {
+                key: "user",
+                header: "Recipient",
+                render: (r) => (
+                  <div>
+                    <p className="text-xs font-medium text-[#202820]">{r.userName}</p>
+                    <p className="text-[11px] text-[#737B75]">{r.userEmail}</p>
+                  </div>
+                ),
+              },
+              {
+                key: "category",
+                header: "Category",
+                render: (r) => <Badge tone="neutral">{r.category}</Badge>,
+              },
+              {
+                key: "pushStatus",
+                header: "FCM Push",
+                render: (r) => (
+                  <Badge tone={statusTone(r.pushDeliveryStatus)}>
+                    {r.pushDeliveryStatus.replace(/_/g, " ")}
+                  </Badge>
+                ),
+              },
+              {
+                key: "readState",
+                header: "In-App",
+                render: (r) => (
+                  <Badge tone={r.isRead ? "green" : "gold"}>
+                    {r.isRead ? "Read" : "Unread"}
+                  </Badge>
+                ),
+              },
+              {
+                key: "createdAt",
+                header: "Created",
+                render: (r) => (
+                  <span className="text-xs text-[#737B75]">
+                    {formatDateTime(r.createdAt)}
+                  </span>
+                ),
+              },
+            ]}
+            rows={recordsQuery.data?.items ?? []}
+            total={recordsQuery.data?.total ?? 0}
+            page={recordsPage}
+            limit={15}
+            onPageChange={setRecordsPage}
+            loading={recordsQuery.isLoading}
+            onRetry={() => recordsQuery.refetch()}
+          />
+        </CardContent>
+      </Card>
 
       <Dialog open={previewOpen} onOpenChange={setPreviewOpen}>
         <DialogContent

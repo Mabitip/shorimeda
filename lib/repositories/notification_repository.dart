@@ -24,6 +24,7 @@ class NotificationRepository {
     int page = 1,
     String category = 'all',
     String search = '',
+    DateTime? since,
   }) async {
     final res = await _api.get<dynamic>(
       ApiEndpoints.notifications,
@@ -33,6 +34,7 @@ class NotificationRepository {
         if (category != 'all' && category != 'unread') 'category': category,
         if (category == 'unread') 'unreadOnly': true,
         if (search.trim().isNotEmpty) 'search': search.trim(),
+        if (since != null) 'since': since.toUtc().toIso8601String(),
       },
     );
     final raw = res.data;
@@ -72,6 +74,12 @@ class NotificationRepository {
   Future<void> clearReadNotifications() async {
     await _api.delete<void>(
       '${ApiEndpoints.notifications}?clearRead=true',
+    );
+  }
+
+  Future<void> clearAllNotifications() async {
+    await _api.delete<void>(
+      '${ApiEndpoints.notifications}?clearAll=true',
     );
   }
 }

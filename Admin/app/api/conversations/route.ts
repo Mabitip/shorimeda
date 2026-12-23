@@ -57,6 +57,18 @@ export async function POST(req: NextRequest) {
     );
   }
 
+  const vendorPrivacy = await dbQuery<{ allow_messages_from: string }>(
+    `SELECT COALESCE(allow_messages_from, 'everyone') AS allow_messages_from
+     FROM users WHERE id = $1 LIMIT 1`,
+    [product.seller_id]
+  );
+  if (vendorPrivacy.rows[0]?.allow_messages_from === "nobody") {
+    return NextResponse.json(
+      { error: "This seller has temporarily disabled new inquiries." },
+      { status: 403 }
+    );
+  }
+
   const convId = await withDbTransaction(async (client) => {
     const existing = await client.query<{ id: string }>(
       `SELECT id FROM conversations
@@ -65,6 +77,11 @@ export async function POST(req: NextRequest) {
       [user.id, product.seller_id, product.id]
     );
     if (existing.rows[0]) {
+      await client.query(
+        `UPDATE conversation_participants SET deleted_at = NULL
+         WHERE conversation_id = $1 AND user_id = $2`,
+        [existing.rows[0].id, user.id]
+      );
       return existing.rows[0].id;
     }
 
@@ -109,13 +126,22 @@ export async function GET(req: NextRequest) {
   const limit = Math.min(50, Math.max(1, Number(sp.get("limit") || 20)));
   const offset = (page - 1) * limit;
 
-  const conds: string[] = [`(c.buyer_id = $1 OR c.vendor_id = $1)`];
+  const conds: string[] = [
+    `(c.buyer_id = $1 OR c.vendor_id = $1)`,
+    `(me.deleted_at IS NULL OR c.last_message_at > me.deleted_at)`,
+  ];
   const vals: unknown[] = [user.id];
 
   if (filter === "archived") {
     conds.push(`COALESCE(me.archived, FALSE) = TRUE`);
   } else {
     conds.push(`COALESCE(me.archived, FALSE) = FALSE`);
+  }
+
+  if (filter === "rent") {
+    conds.push(`LOWER(COALESCE(p.listing_type, '')) = 'rent'`);
+  } else if (filter === "buy") {
+    conds.push(`LOWER(COALESCE(p.listing_type, '')) IN ('buy', 'sale')`);
   }
 
   if (search) {
@@ -128,12 +154,16 @@ export async function GET(req: NextRequest) {
   const unreadHaving =
     filter === "unread"
       ? `AND (
-           SELECT COUNT(*) FROM messages m
-           WHERE m.conversation_id = c.id
-             AND m.sender_id <> $1
-             AND m.deleted_at IS NULL
-             AND (me.last_read_at IS NULL OR m.created_at > me.last_read_at)
-         ) > 0`
+           COALESCE(me.marked_unread, FALSE) = TRUE
+           OR (
+             SELECT COUNT(*) FROM messages m
+             WHERE m.conversation_id = c.id
+               AND m.sender_id <> $1
+               AND m.deleted_at IS NULL
+               AND NOT (COALESCE(m.deleted_for_user_ids, '[]'::jsonb) ? $1)
+               AND (me.last_read_at IS NULL OR m.created_at > me.last_read_at)
+           ) > 0
+         )`
       : "";
 
   const res = await dbQuery(
@@ -145,25 +175,31 @@ export async function GET(req: NextRequest) {
        c.last_message_at AS "lastMessageAt",
        COALESCE(me.muted, FALSE) AS muted,
        COALESCE(me.archived, FALSE) AS archived,
+       COALESCE(me.is_pinned, FALSE) AS "isPinned",
+       COALESCE(me.marked_unread, FALSE) AS "markedUnread",
        EXISTS (
          SELECT 1 FROM user_blocks ub
          WHERE (ub.blocker_id = $1 AND ub.blocked_id = other.id)
             OR (ub.blocker_id = other.id AND ub.blocked_id = $1)
        ) AS blocked,
-       (
-         SELECT COUNT(*)::int FROM messages m
-         WHERE m.conversation_id = c.id
-           AND m.sender_id <> $1
-           AND m.deleted_at IS NULL
-           AND (me.last_read_at IS NULL OR m.created_at > me.last_read_at)
+       GREATEST(
+         CASE WHEN COALESCE(me.marked_unread, FALSE) THEN 1 ELSE 0 END,
+         (
+           SELECT COUNT(*)::int FROM messages m
+           WHERE m.conversation_id = c.id
+             AND m.sender_id <> $1
+             AND m.deleted_at IS NULL
+             AND NOT (COALESCE(m.deleted_for_user_ids, '[]'::jsonb) ? $1)
+             AND (me.last_read_at IS NULL OR m.created_at > me.last_read_at)
+         )
        ) AS "unreadCount",
        json_build_object(
          'id', other.id,
          'fullName', other.full_name,
          'avatarUrl', other.avatar_url,
          'isVerified', other.is_verified,
-         'isOnline', (other.show_online_status AND other.last_active_at > NOW() - INTERVAL '2 minutes'),
-         'lastSeenAt', CASE WHEN other.show_online_status THEN other.last_active_at ELSE NULL END
+         'isOnline', (COALESCE(other.show_online_status, TRUE) AND other.last_active_at > NOW() - INTERVAL '2 minutes'),
+         'lastSeenAt', CASE WHEN COALESCE(other.show_last_seen, TRUE) AND COALESCE(other.show_online_status, TRUE) THEN other.last_active_at ELSE NULL END
        ) AS "otherParticipant",
        CASE WHEN p.id IS NOT NULL THEN json_build_object(
          'id', p.id,
@@ -172,7 +208,8 @@ export async function GET(req: NextRequest) {
          'listingType', p.listing_type,
          'rentPeriod', p.rent_period,
          'thumbnailUrl', p.thumbnail_url,
-         'status', p.status
+         'status', p.status,
+         'availabilityStatus', p.availability_status
        ) ELSE NULL END AS product,
        CASE WHEN lm.id IS NOT NULL THEN json_build_object(
          'id', lm.id,
@@ -189,7 +226,7 @@ export async function GET(req: NextRequest) {
      LEFT JOIN products p ON p.id = c.product_id
      LEFT JOIN messages lm ON lm.id = c.last_message_id
      WHERE ${conds.join(" AND ")} ${unreadHaving}
-     ORDER BY c.last_message_at DESC
+     ORDER BY COALESCE(me.is_pinned, FALSE) DESC, c.last_message_at DESC
      LIMIT $${vals.length + 1} OFFSET $${vals.length + 2}`,
     [...vals, limit, offset]
   );

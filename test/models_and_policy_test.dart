@@ -5,6 +5,7 @@ import 'package:shiromeda/core/theme/shiromeda_colors.dart';
 import 'package:shiromeda/core/theme/shiromeda_theme.dart';
 import 'package:shiromeda/core/utils/formatters.dart';
 import 'package:shiromeda/core/utils/validators.dart';
+import 'package:shiromeda/models/banner_model.dart';
 import 'package:shiromeda/models/order_model.dart';
 import 'package:shiromeda/models/paginated_response.dart';
 import 'package:shiromeda/models/posting_allowance_model.dart';
@@ -143,6 +144,34 @@ void main() {
       });
       expect(settings.promotionalNotifications, isTrue);
       expect(settings.preferredLanguage, 'ti');
+    });
+
+    test('parses CreatorSpotlight dynamically with productCount and converts to ProductSeller', () {
+      final creator = CreatorSpotlight.fromJson(const {
+        'id': 'user-42',
+        'fullName': 'Addis Tibeb Studio',
+        'username': 'addis_tibeb',
+        'avatarUrl': 'https://example.com/avatar.jpg',
+        'location': 'Addis Ababa',
+        'isVerified': true,
+        'isFollowing': true,
+        'rating': 4.95,
+        'productCount': 12,
+        'followersCount': 84,
+      });
+
+      expect(creator.id, 'user-42');
+      expect(creator.fullName, 'Addis Tibeb Studio');
+      expect(creator.productCount, 12);
+      expect(creator.followersCount, 84);
+      expect(creator.isFollowing, isTrue);
+      expect(creator.toJson()['productCount'], 12);
+
+      final seller = creator.toProductSeller();
+      expect(seller.id, 'user-42');
+      expect(seller.fullName, 'Addis Tibeb Studio');
+      expect(seller.avatarUrl, 'https://example.com/avatar.jpg');
+      expect(seller.isVerified, isTrue);
     });
   });
 

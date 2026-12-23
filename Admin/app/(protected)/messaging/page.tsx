@@ -53,6 +53,8 @@ export default function MessagingModerationPage() {
   const queryClient = useQueryClient();
 
   const [page, setPage] = React.useState(1);
+  const [convPage, setConvPage] = React.useState(1);
+  const [convSearch, setConvSearch] = React.useState("");
   const [search, setSearch] = React.useState("");
   const [statusTab, setStatusTab] = React.useState("open");
   const [activeReport, setActiveReport] = React.useState<MessageReportItem | null>(
@@ -82,6 +84,25 @@ export default function MessagingModerationPage() {
           },
         }
       ),
+  });
+
+  const conversationsQuery = useQuery({
+    queryKey: ["admin-messaging-conversations", convPage, convSearch],
+    queryFn: () =>
+      adminApiFetch<
+        PaginatedResponse<{
+          id: string;
+          buyerName: string;
+          vendorName: string;
+          productTitle?: string | null;
+          listingType?: string | null;
+          messageCount: number;
+          isBlocked: boolean;
+          lastMessageAt: string;
+        }>
+      >("/api/admin/messaging/conversations", {
+        params: { page: convPage, limit: 15, search: convSearch || undefined },
+      }),
   });
 
   const inspectMutation = useMutation({
@@ -272,6 +293,86 @@ export default function MessagingModerationPage() {
         onRetry={() => reportsQuery.refetch()}
         exportFilename="shiromeda-message-reports.csv"
       />
+
+      <div className="space-y-3 pt-2">
+        <div>
+          <h3 className="text-sm font-semibold text-[#202820]">
+            Conversation Metadata Directory
+          </h3>
+          <p className="text-xs text-[#737B75]">
+            Inspect participant pairing, product references, and volume without viewing private message text.
+          </p>
+        </div>
+        <DataTable
+          columns={[
+            {
+              key: "participants",
+              header: "Participants",
+              render: (c) => (
+                <div className="text-xs">
+                  <span className="font-semibold text-[#202820]">{c.buyerName}</span>
+                  <span className="mx-1.5 text-[#737B75]">→</span>
+                  <span className="font-semibold text-[#0E4B30]">{c.vendorName}</span>
+                </div>
+              ),
+            },
+            {
+              key: "product",
+              header: "Product",
+              render: (c) => (
+                <span className="text-xs text-[#202820]">
+                  {c.productTitle || "Marketplace Chat"}
+                </span>
+              ),
+            },
+            {
+              key: "listingType",
+              header: "Type",
+              render: (c) => (
+                <Badge tone={c.listingType === "rent" ? "green" : "gold"}>
+                  {c.listingType === "rent" ? "RENT" : "BUY"}
+                </Badge>
+              ),
+            },
+            {
+              key: "messageCount",
+              header: "Messages",
+              render: (c) => <span className="text-xs font-medium">{c.messageCount}</span>,
+            },
+            {
+              key: "status",
+              header: "Status",
+              render: (c) => (
+                <Badge tone={c.isBlocked ? "red" : "green"}>
+                  {c.isBlocked ? "Blocked" : "Active"}
+                </Badge>
+              ),
+            },
+            {
+              key: "lastMessageAt",
+              header: "Last Activity",
+              render: (c) => (
+                <span className="text-xs text-[#737B75]">
+                  {formatDateTime(c.lastMessageAt)}
+                </span>
+              ),
+            },
+          ]}
+          rows={conversationsQuery.data?.items ?? []}
+          total={conversationsQuery.data?.total ?? 0}
+          page={convPage}
+          limit={15}
+          onPageChange={setConvPage}
+          search={convSearch}
+          onSearchChange={(v) => {
+            setConvSearch(v);
+            setConvPage(1);
+          }}
+          searchPlaceholder="Search buyer, vendor, or product..."
+          loading={conversationsQuery.isLoading}
+          onRetry={() => conversationsQuery.refetch()}
+        />
+      </div>
 
       <Dialog
         open={Boolean(activeReport)}

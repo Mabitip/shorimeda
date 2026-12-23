@@ -4,7 +4,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:uuid/uuid.dart';
-import '../../core/theme/shiromeda_colors.dart';
+import '../../core/theme/shiromeda_palette.dart';
 import '../../core/utils/formatters.dart';
 import '../../core/utils/validators.dart';
 import '../../models/wallet_model.dart';
@@ -197,14 +197,14 @@ class _TopUpScreenState extends ConsumerState<TopUpScreen> {
             children: [
               Container(
                 padding: const EdgeInsets.all(20),
-                decoration: const BoxDecoration(
-                  color: ShiromedaColors.deepGreenSoft,
+                decoration: BoxDecoration(
+                  color: context.palette.greenSoft,
                   shape: BoxShape.circle,
                 ),
-                child: const Icon(
+                child: Icon(
                   Icons.verified_outlined,
                   size: 56,
-                  color: ShiromedaColors.deepGreen,
+                  color: context.palette.primaryGreen,
                 ),
               ),
               const SizedBox(height: 20),
@@ -291,8 +291,8 @@ class _TopUpScreenState extends ConsumerState<TopUpScreen> {
                   ),
                   Text(
                     Formatters.etb(wallet.summary?.balance ?? 0),
-                    style: const TextStyle(
-                      color: ShiromedaColors.deepGreen,
+                    style: TextStyle(
+                      color: context.palette.primaryGreen,
                       fontSize: 18,
                       fontWeight: FontWeight.w700,
                     ),
@@ -325,12 +325,12 @@ class _TopUpScreenState extends ConsumerState<TopUpScreen> {
               return Container(
                 margin: const EdgeInsets.only(bottom: 10),
                 decoration: BoxDecoration(
-                  color: Theme.of(context).cardTheme.color,
+                  color: context.palette.cardBackground,
                   borderRadius: BorderRadius.circular(14),
                   border: Border.all(
                     color: selected
-                        ? ShiromedaColors.deepGreen
-                        : Theme.of(context).dividerColor,
+                        ? context.palette.primaryGreen
+                        : context.palette.border,
                     width: selected ? 1.8 : 1,
                   ),
                 ),
@@ -343,7 +343,7 @@ class _TopUpScreenState extends ConsumerState<TopUpScreen> {
                     selected
                         ? Icons.radio_button_checked
                         : Icons.radio_button_off,
-                    color: ShiromedaColors.deepGreen,
+                    color: context.palette.primaryGreen,
                   ),
                   title: Text(
                     m.name,
@@ -365,10 +365,10 @@ class _TopUpScreenState extends ConsumerState<TopUpScreen> {
                   trailing: acctVal != null && acctVal.isNotEmpty
                       ? IconButton(
                           tooltip: 'Copy number',
-                          icon: const Icon(
+                          icon: Icon(
                             Icons.copy_rounded,
                             size: 18,
-                            color: ShiromedaColors.deepGreen,
+                            color: context.palette.primaryGreen,
                           ),
                           onPressed: () {
                             Clipboard.setData(ClipboardData(text: acctVal));
@@ -530,12 +530,12 @@ class _TopUpScreenState extends ConsumerState<TopUpScreen> {
             Container(
               padding: const EdgeInsets.all(12),
               decoration: BoxDecoration(
-                color: ShiromedaColors.errorSoft,
+                color: context.palette.errorSoft,
                 borderRadius: BorderRadius.circular(12),
               ),
               child: Text(
                 wallet.error!,
-                style: const TextStyle(color: ShiromedaColors.error),
+                style: TextStyle(color: context.palette.error),
               ),
             ),
           ],
@@ -564,8 +564,8 @@ class _TopUpScreenState extends ConsumerState<TopUpScreen> {
             padding: const EdgeInsets.all(14),
             decoration: BoxDecoration(
               color: lowConfidence
-                  ? ShiromedaColors.ethiopianGoldSoft
-                  : ShiromedaColors.deepGreenSoft,
+                  ? context.palette.warningSoft
+                  : context.palette.greenSoft,
               borderRadius: BorderRadius.circular(14),
             ),
             child: Row(
@@ -575,8 +575,8 @@ class _TopUpScreenState extends ConsumerState<TopUpScreen> {
                       ? Icons.warning_amber_rounded
                       : Icons.auto_awesome_outlined,
                   color: lowConfidence
-                      ? ShiromedaColors.ethiopianGoldDark
-                      : ShiromedaColors.deepGreen,
+                      ? context.palette.warning
+                      : context.palette.primaryGreen,
                 ),
                 const SizedBox(width: 10),
                 Expanded(
@@ -588,8 +588,8 @@ class _TopUpScreenState extends ConsumerState<TopUpScreen> {
                       fontSize: 12.5,
                       fontWeight: FontWeight.w600,
                       color: lowConfidence
-                          ? ShiromedaColors.ethiopianGoldDark
-                          : ShiromedaColors.deepGreen,
+                          ? context.palette.warning
+                          : context.palette.primaryGreen,
                     ),
                   ),
                 ),
@@ -606,10 +606,10 @@ class _TopUpScreenState extends ConsumerState<TopUpScreen> {
                   Text('${req.providerName} Top-Up'),
                   Text(
                     Formatters.etb(req.requestedAmount),
-                    style: const TextStyle(
+                    style: TextStyle(
                       fontWeight: FontWeight.w800,
                       fontSize: 16,
-                      color: ShiromedaColors.deepGreen,
+                      color: context.palette.primaryGreen,
                     ),
                   ),
                 ],
@@ -661,15 +661,15 @@ class _TopUpScreenState extends ConsumerState<TopUpScreen> {
 
           if (wallet.isProcessing) ...[
             const SizedBox(height: 16),
-            const LinearProgressIndicator(color: ShiromedaColors.deepGreen),
+            LinearProgressIndicator(color: context.palette.primaryGreen),
             const SizedBox(height: 8),
             Text(
               wallet.processingStage ?? 'Submitting for verification...',
               textAlign: TextAlign.center,
-              style: const TextStyle(
+              style: TextStyle(
                 fontSize: 12.5,
                 fontWeight: FontWeight.w600,
-                color: ShiromedaColors.deepGreen,
+                color: context.palette.primaryGreen,
               ),
             ),
           ],
@@ -679,12 +679,12 @@ class _TopUpScreenState extends ConsumerState<TopUpScreen> {
             Container(
               padding: const EdgeInsets.all(12),
               decoration: BoxDecoration(
-                color: ShiromedaColors.errorSoft,
+                color: context.palette.errorSoft,
                 borderRadius: BorderRadius.circular(12),
               ),
               child: Text(
                 wallet.error!,
-                style: const TextStyle(color: ShiromedaColors.error),
+                style: TextStyle(color: context.palette.error),
               ),
             ),
           ],
@@ -729,14 +729,18 @@ class _PaymentDetailsInstructionCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final palette = context.palette;
     final accountVal =
         method.accountNumber ?? method.shortCode ?? method.merchantId;
 
     return Container(
       padding: const EdgeInsets.all(16),
       decoration: BoxDecoration(
-        color: ShiromedaColors.deepGreen,
+        color: palette.isDark
+            ? palette.elevatedSurface
+            : ShiromedaColors.deepGreen,
         borderRadius: BorderRadius.circular(16),
+        border: palette.isDark ? Border.all(color: palette.border) : null,
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -776,7 +780,9 @@ class _PaymentDetailsInstructionCard extends StatelessWidget {
             Container(
               padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
               decoration: BoxDecoration(
-                color: ShiromedaColors.deepGreenDark,
+                color: palette.isDark
+                    ? palette.cardBackground
+                    : ShiromedaColors.deepGreenDark,
                 borderRadius: BorderRadius.circular(12),
               ),
               child: Row(

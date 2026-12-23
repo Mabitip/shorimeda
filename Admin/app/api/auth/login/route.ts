@@ -6,7 +6,9 @@ import {
   issueUserTokens,
   normalizeEthiopianPhone,
   serializeMarketplaceUser,
+  setUserSessionCookie,
 } from "@/lib/auth/user-token";
+import { dispatchUserNotification } from "@/lib/notifications/notification-service";
 
 export async function POST(req: NextRequest) {
   if (!isDatabaseConfigured()) {
@@ -78,10 +80,22 @@ export async function POST(req: NextRequest) {
   }
 
   const tokens = issueUserTokens({ id: user.id, email: user.email });
-  return NextResponse.json({
+  const hourBucket = Math.floor(Date.now() / (1000 * 60 * 60));
+  void dispatchUserNotification({
+    userId: user.id,
+    type: "account_login",
+    category: "system",
+    priority: "normal",
+    title: "New Sign-In Detected",
+    body: "Your Shiromeda account was signed in. Review Account Security if this wasn't you.",
+    deepLink: "/settings/security",
+    eventKey: `login_${user.id}_${hourBucket}`,
+  });
+  const response = NextResponse.json({
     data: {
       ...tokens,
       user: serializeMarketplaceUser(user),
     },
   });
+  return setUserSessionCookie(response, tokens.accessToken);
 }

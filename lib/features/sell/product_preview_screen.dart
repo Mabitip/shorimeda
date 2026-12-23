@@ -1,7 +1,7 @@
 import 'dart:io';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import '../../core/theme/shiromeda_colors.dart';
+import '../../core/theme/shiromeda_palette.dart';
 import '../../core/utils/formatters.dart';
 import '../../models/category_model.dart';
 import '../../models/product_model.dart';
@@ -36,7 +36,7 @@ class ProductPreviewScreen extends ConsumerWidget {
               height: 300,
               child: totalImages == 0
                   ? Container(
-                      color: ShiromedaColors.surfaceAlt,
+                      color: context.palette.inputBackground,
                       child: const Center(
                         child: Icon(Icons.image_outlined, size: 54),
                       ),
@@ -139,11 +139,11 @@ class ProductPreviewScreen extends ConsumerWidget {
                     const SizedBox(height: 18),
                     Card(
                       child: ListTile(
-                        leading: const CircleAvatar(
-                          backgroundColor: ShiromedaColors.deepGreenSoft,
+                        leading: CircleAvatar(
+                          backgroundColor: context.palette.greenSoft,
                           child: Icon(
                             Icons.storefront_outlined,
-                            color: ShiromedaColors.deepGreen,
+                            color: context.palette.primaryGreen,
                           ),
                         ),
                         title: Text(

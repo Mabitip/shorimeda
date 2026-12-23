@@ -27,36 +27,31 @@ export async function PATCH(
       [id, user.id]
     );
 
-    await client.query(
-      `UPDATE messages
-       SET delivery_status = 'read'
-       WHERE conversation_id = $1 AND sender_id <> $2 AND delivery_status <> 'read'`,
-      [id, user.id]
+    const privacy = await client.query<{ read_receipts_enabled: boolean }>(
+      `SELECT COALESCE(read_receipts_enabled, TRUE) AS read_receipts_enabled
+       FROM users WHERE id = $1 LIMIT 1`,
+      [user.id]
     );
+    if (privacy.rows[0]?.read_receipts_enabled !== false) {
+      await client.query(
+        `UPDATE messages
+         SET delivery_status = 'read'
+         WHERE conversation_id = $1 AND sender_id <> $2 AND delivery_status <> 'read'`,
+        [id, user.id]
+      );
+    }
 
     await client.query(
       `UPDATE conversation_participants
        SET last_read_message_id = COALESCE($1, last_read_message_id),
-           last_read_at = NOW()
+           last_read_at = NOW(),
+           marked_unread = FALSE
        WHERE conversation_id = $2 AND user_id = $3`,
       [latest.rows[0]?.id ?? null, id, user.id]
     );
   });
 
-  const unreadRes = await dbQuery<{ total: number }>(
-    `SELECT COUNT(*)::int AS total
-     FROM messages m
-     JOIN conversations c ON c.id = m.conversation_id
-     LEFT JOIN conversation_participants cp ON cp.conversation_id = c.id AND cp.user_id = $1
-     WHERE (c.buyer_id = $1 OR c.vendor_id = $1)
-       AND COALESCE(cp.archived, FALSE) = FALSE
-       AND m.sender_id <> $1
-       AND m.deleted_at IS NULL
-       AND (cp.last_read_at IS NULL OR m.created_at > cp.last_read_at)`,
-    [user.id]
-  );
-
-  return NextResponse.json({
-    data: { read: true, unreadTotal: unreadRes.rows[0]?.total ?? 0 },
-  });
+  return NextResponse.json({ data: { ok: true } });
 }
+
+export const POST = PATCH;

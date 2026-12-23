@@ -2,7 +2,6 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import '../../core/localization/app_localizations.dart';
-import '../../core/theme/shiromeda_colors.dart';
 import '../../core/theme/shiromeda_palette.dart';
 import '../../providers/auth_provider.dart';
 import '../../providers/locale_provider.dart';

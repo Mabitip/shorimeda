@@ -2,7 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import '../../../core/localization/app_localizations.dart';
-import '../../../core/theme/shiromeda_colors.dart';
+import '../../../core/theme/shiromeda_palette.dart';
 import '../../../core/utils/formatters.dart';
 import '../../../models/posting_allowance_model.dart';
 import '../../../providers/locale_provider.dart';
@@ -266,17 +266,17 @@ class _CreateProductScreenState extends ConsumerState<CreateProductScreen> {
                 margin: const EdgeInsets.only(bottom: 14),
                 padding: const EdgeInsets.all(12),
                 decoration: BoxDecoration(
-                  color: ShiromedaColors.ethiopianGoldSoft,
+                  color: context.palette.warningSoft,
                   borderRadius: BorderRadius.circular(14),
                   border: Border.all(
-                    color: ShiromedaColors.ethiopianGold.withValues(alpha: 0.4),
+                    color: context.palette.warning.withValues(alpha: 0.4),
                   ),
                 ),
                 child: Row(
                   children: [
-                    const Icon(
+                    Icon(
                       Icons.restore_rounded,
-                      color: ShiromedaColors.ethiopianGoldDark,
+                      color: context.palette.warning,
                     ),
                     const SizedBox(width: 10),
                     const Expanded(
@@ -310,15 +310,15 @@ class _CreateProductScreenState extends ConsumerState<CreateProductScreen> {
                 margin: const EdgeInsets.only(bottom: 14),
                 padding: const EdgeInsets.all(12),
                 decoration: BoxDecoration(
-                  color: ShiromedaColors.ethiopianGoldSoft,
+                  color: context.palette.warningSoft,
                   borderRadius: BorderRadius.circular(12),
                 ),
-                child: const Text(
+                child: Text(
                   'Upload interrupted. Your form data and images are preserved locally — tap Publish Product again to retry.',
                   style: TextStyle(
                     fontSize: 12.5,
                     fontWeight: FontWeight.w600,
-                    color: ShiromedaColors.ethiopianGoldDark,
+                    color: context.palette.warning,
                   ),
                 ),
               ),
@@ -384,14 +384,14 @@ class _AllowanceBanner extends StatelessWidget {
       return Container(
         padding: const EdgeInsets.all(14),
         decoration: BoxDecoration(
-          color: ShiromedaColors.ethiopianGoldSoft,
+          color: context.palette.warningSoft,
           borderRadius: BorderRadius.circular(16),
         ),
         child: Row(
           children: [
-            const Icon(
+            Icon(
               Icons.info_outline_rounded,
-              color: ShiromedaColors.ethiopianGoldDark,
+              color: context.palette.warning,
             ),
             const SizedBox(width: 10),
             const Expanded(
@@ -411,13 +411,13 @@ class _AllowanceBanner extends StatelessWidget {
       padding: const EdgeInsets.all(14),
       decoration: BoxDecoration(
         color: hasFree
-            ? ShiromedaColors.deepGreenSoft
-            : ShiromedaColors.ethiopianGoldSoft,
+            ? context.palette.greenSoft
+            : context.palette.warningSoft,
         borderRadius: BorderRadius.circular(16),
         border: Border.all(
           color: hasFree
-              ? ShiromedaColors.deepGreen.withValues(alpha: 0.25)
-              : ShiromedaColors.ethiopianGold.withValues(alpha: 0.45),
+              ? context.palette.primaryGreen.withValues(alpha: 0.3)
+              : context.palette.warning.withValues(alpha: 0.45),
         ),
       ),
       child: Column(
@@ -485,9 +485,9 @@ class _AllowanceBanner extends StatelessWidget {
           ] else
             Text(
               'Resets automatically every calendar day. Wallet balance: ${Formatters.etb(allowance.walletBalanceEtb)}',
-              style: const TextStyle(
+              style: TextStyle(
                 fontSize: 12,
-                color: ShiromedaColors.deepGreen,
+                color: context.palette.primaryGreen,
               ),
             ),
         ],
@@ -509,15 +509,16 @@ class _DialogAmountRow extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final palette = context.palette;
     return Row(
       mainAxisAlignment: MainAxisAlignment.spaceBetween,
       children: [
-        Text(label, style: const TextStyle(color: ShiromedaColors.secondaryText)),
+        Text(label, style: TextStyle(color: palette.secondaryText)),
         Text(
           value,
           style: TextStyle(
             fontWeight: FontWeight.w800,
-            color: highlight ? ShiromedaColors.deepGreen : null,
+            color: highlight ? palette.primaryGreen : null,
           ),
         ),
       ],

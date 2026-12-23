@@ -1,10 +1,8 @@
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
-import 'shiromeda_colors.dart';
 import 'shiromeda_palette.dart';
 
 /// Centralized Material 3 design system for Shiromeda.
-/// Light (White #FFFFFF) is the default theme; Dark mode is user-selectable.
+/// Light (White #FFFFFF) is the default theme; Dark uses a balanced dark green-neutral surface hierarchy.
 abstract final class ShiromedaTheme {
   static const List<String> _fontFallback = [
     'Inter',
@@ -100,24 +98,16 @@ abstract final class ShiromedaTheme {
     );
   }
 
-  static ThemeData get light {
-    const p = ShiromedaPalette.light;
-    final colorScheme = const ColorScheme.light(
-      primary: ShiromedaColors.deepGreen,
-      onPrimary: ShiromedaColors.white,
-      secondary: ShiromedaColors.ethiopianGold,
-      onSecondary: ShiromedaColors.white,
-      surface: ShiromedaColors.white,
-      onSurface: ShiromedaColors.primaryText,
-      surfaceContainerLowest: ShiromedaColors.white,
-      surfaceContainerLow: ShiromedaColors.secondaryBackground,
-      surfaceContainer: ShiromedaColors.inputBackground,
-      error: ShiromedaColors.error,
-      onError: ShiromedaColors.white,
-      outline: ShiromedaColors.border,
-      outlineVariant: ShiromedaColors.divider,
-    );
-
+  static ThemeData _buildTheme({
+    required Brightness brightness,
+    required ShiromedaPalette p,
+    required ColorScheme colorScheme,
+    required Color onActionColor,
+    required Color chipSelectedBg,
+    required Color chipSelectedFg,
+    required Color focusBorderColor,
+  }) {
+    final isDark = brightness == Brightness.dark;
     final textTheme = _buildTextTheme(
       primaryText: p.primaryText,
       secondaryText: p.secondaryText,
@@ -125,12 +115,16 @@ abstract final class ShiromedaTheme {
 
     return ThemeData(
       useMaterial3: true,
-      brightness: Brightness.light,
+      brightness: brightness,
       colorScheme: colorScheme,
       scaffoldBackgroundColor: p.background,
+      canvasColor: p.cardBackground,
+      cardColor: p.cardBackground,
+      dividerColor: p.divider,
       fontFamilyFallback: _fontFallback,
-      extensions: const [p],
+      extensions: [p],
       textTheme: textTheme,
+      iconTheme: IconThemeData(color: p.primaryText, size: 22),
       appBarTheme: AppBarTheme(
         backgroundColor: p.background,
         foregroundColor: p.primaryText,
@@ -140,10 +134,7 @@ abstract final class ShiromedaTheme {
         centerTitle: false,
         toolbarHeight: 58,
         shape: Border(bottom: BorderSide(color: p.divider, width: 1)),
-        systemOverlayStyle: const SystemUiOverlayStyle(
-          statusBarColor: Colors.transparent,
-          statusBarIconBrightness: Brightness.dark,
-        ),
+        systemOverlayStyle: p.systemOverlayStyle,
         iconTheme: IconThemeData(color: p.primaryText, size: 22),
         titleTextStyle: TextStyle(
           color: p.primaryText,
@@ -163,12 +154,17 @@ abstract final class ShiromedaTheme {
           side: BorderSide(color: p.border, width: 1),
         ),
       ),
+      listTileTheme: ListTileThemeData(
+        iconColor: p.primaryGreen,
+        textColor: p.primaryText,
+        subtitleTextStyle: textTheme.bodySmall,
+      ),
       elevatedButtonTheme: ElevatedButtonThemeData(
         style: ElevatedButton.styleFrom(
-          backgroundColor: ShiromedaColors.deepGreen,
-          foregroundColor: ShiromedaColors.white,
-          disabledBackgroundColor: ShiromedaColors.divider,
-          disabledForegroundColor: ShiromedaColors.disabledText,
+          backgroundColor: p.primaryAction,
+          foregroundColor: onActionColor,
+          disabledBackgroundColor: p.divider,
+          disabledForegroundColor: p.disabledText,
           elevation: 0,
           minimumSize: const Size(0, 50),
           padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 13),
@@ -185,10 +181,13 @@ abstract final class ShiromedaTheme {
       ),
       outlinedButtonTheme: OutlinedButtonThemeData(
         style: OutlinedButton.styleFrom(
-          backgroundColor: ShiromedaColors.white,
-          foregroundColor: ShiromedaColors.deepGreen,
-          disabledForegroundColor: ShiromedaColors.disabledText,
-          side: const BorderSide(color: ShiromedaColors.deepGreen, width: 1.2),
+          backgroundColor: isDark ? p.elevatedSurface : p.cardBackground,
+          foregroundColor: isDark ? p.primaryText : p.primaryGreen,
+          disabledForegroundColor: p.disabledText,
+          side: BorderSide(
+            color: isDark ? p.primaryGreen : p.primaryGreen,
+            width: 1.2,
+          ),
           minimumSize: const Size(0, 48),
           padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 12),
           shape: RoundedRectangleBorder(
@@ -203,7 +202,7 @@ abstract final class ShiromedaTheme {
       ),
       textButtonTheme: TextButtonThemeData(
         style: TextButton.styleFrom(
-          foregroundColor: ShiromedaColors.deepGreen,
+          foregroundColor: p.primaryGreen,
           textStyle: const TextStyle(
             fontSize: 14,
             fontWeight: FontWeight.w600,
@@ -212,9 +211,9 @@ abstract final class ShiromedaTheme {
         ),
       ),
       floatingActionButtonTheme: FloatingActionButtonThemeData(
-        backgroundColor: ShiromedaColors.deepGreen,
-        foregroundColor: ShiromedaColors.white,
-        elevation: 2,
+        backgroundColor: p.goldAccent,
+        foregroundColor: ShiromedaColors.deepGreenDark,
+        elevation: isDark ? 1 : 2,
         shape: RoundedRectangleBorder(
           borderRadius: BorderRadius.circular(14),
         ),
@@ -224,14 +223,18 @@ abstract final class ShiromedaTheme {
         fillColor: p.inputBackground,
         contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 14),
         hintStyle: TextStyle(
-          color: p.secondaryText,
+          color: p.mutedText,
           fontSize: 14,
           fontWeight: FontWeight.w400,
+          fontFamilyFallback: _fontFallback,
         ),
         labelStyle: TextStyle(
           color: p.secondaryText,
           fontSize: 14,
+          fontFamilyFallback: _fontFallback,
         ),
+        prefixIconColor: p.secondaryText,
+        suffixIconColor: p.secondaryText,
         border: OutlineInputBorder(
           borderRadius: BorderRadius.circular(12),
           borderSide: BorderSide(color: p.border),
@@ -242,7 +245,7 @@ abstract final class ShiromedaTheme {
         ),
         focusedBorder: OutlineInputBorder(
           borderRadius: BorderRadius.circular(12),
-          borderSide: const BorderSide(color: ShiromedaColors.deepGreen, width: 1.5),
+          borderSide: BorderSide(color: focusBorderColor, width: 1.5),
         ),
         errorBorder: OutlineInputBorder(
           borderRadius: BorderRadius.circular(12),
@@ -253,32 +256,50 @@ abstract final class ShiromedaTheme {
           borderSide: BorderSide(color: p.error, width: 1.5),
         ),
       ),
+      dropdownMenuTheme: DropdownMenuThemeData(
+        menuStyle: MenuStyle(
+          backgroundColor: WidgetStatePropertyAll(p.elevatedSurface),
+          surfaceTintColor: const WidgetStatePropertyAll(Colors.transparent),
+          side: WidgetStatePropertyAll(BorderSide(color: p.border)),
+        ),
+      ),
+      popupMenuTheme: PopupMenuThemeData(
+        color: p.elevatedSurface,
+        surfaceTintColor: Colors.transparent,
+        textStyle: textTheme.bodyMedium,
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(12),
+          side: BorderSide(color: p.border),
+        ),
+      ),
       chipTheme: ChipThemeData(
-        backgroundColor: p.background,
-        selectedColor: ShiromedaColors.deepGreen,
+        backgroundColor: p.cardBackground,
+        selectedColor: chipSelectedBg,
         labelStyle: TextStyle(
           fontSize: 13,
           fontWeight: FontWeight.w500,
           color: p.primaryText,
+          fontFamilyFallback: _fontFallback,
         ),
-        secondaryLabelStyle: const TextStyle(
+        secondaryLabelStyle: TextStyle(
           fontSize: 13,
           fontWeight: FontWeight.w600,
-          color: ShiromedaColors.white,
+          color: chipSelectedFg,
+          fontFamilyFallback: _fontFallback,
         ),
         side: BorderSide(color: p.border),
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
         padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
       ),
       bottomNavigationBarTheme: BottomNavigationBarThemeData(
-        backgroundColor: p.background,
-        selectedItemColor: ShiromedaColors.deepGreen,
-        unselectedItemColor: p.secondaryText,
+        backgroundColor: isDark ? p.elevatedSurface : p.background,
+        selectedItemColor: isDark ? p.primaryText : p.primaryGreen,
+        unselectedItemColor: p.mutedText,
         type: BottomNavigationBarType.fixed,
         elevation: 0,
       ),
       navigationBarTheme: NavigationBarThemeData(
-        backgroundColor: p.background,
+        backgroundColor: isDark ? p.elevatedSurface : p.background,
         surfaceTintColor: Colors.transparent,
         indicatorColor: p.greenSoft,
         labelTextStyle: WidgetStateProperty.resolveWith((states) {
@@ -286,29 +307,46 @@ abstract final class ShiromedaTheme {
           return TextStyle(
             fontSize: 12,
             fontWeight: selected ? FontWeight.w600 : FontWeight.w500,
-            color: selected ? ShiromedaColors.deepGreen : p.secondaryText,
+            color: selected
+                ? (isDark ? p.primaryText : p.primaryGreen)
+                : p.secondaryText,
           );
         }),
       ),
+      tabBarTheme: TabBarThemeData(
+        labelColor: isDark ? p.primaryText : p.primaryGreen,
+        unselectedLabelColor: p.secondaryText,
+        indicatorColor: isDark ? p.goldAccent : p.primaryGreen,
+        dividerColor: p.divider,
+      ),
       dialogTheme: DialogThemeData(
-        backgroundColor: p.cardBackground,
+        backgroundColor: isDark ? p.elevatedSurface : p.cardBackground,
         surfaceTintColor: Colors.transparent,
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(16),
+          side: BorderSide(color: p.border),
+        ),
         titleTextStyle: textTheme.titleLarge,
         contentTextStyle: textTheme.bodyMedium,
       ),
       bottomSheetTheme: BottomSheetThemeData(
-        backgroundColor: p.cardBackground,
+        backgroundColor: isDark ? p.elevatedSurface : p.cardBackground,
         surfaceTintColor: Colors.transparent,
         shape: const RoundedRectangleBorder(
           borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
         ),
       ),
       snackBarTheme: SnackBarThemeData(
-        backgroundColor: p.primaryText,
-        contentTextStyle: const TextStyle(color: ShiromedaColors.white, fontSize: 13.5),
+        backgroundColor: isDark ? p.elevatedSurface : p.primaryText,
+        contentTextStyle: TextStyle(
+          color: isDark ? p.primaryText : ShiromedaColors.white,
+          fontSize: 13.5,
+        ),
         behavior: SnackBarBehavior.floating,
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(12),
+          side: isDark ? BorderSide(color: p.border) : BorderSide.none,
+        ),
       ),
       dividerTheme: DividerThemeData(
         color: p.divider,
@@ -317,240 +355,88 @@ abstract final class ShiromedaTheme {
       ),
       switchTheme: SwitchThemeData(
         thumbColor: WidgetStateProperty.resolveWith(
-          (s) => s.contains(WidgetState.selected) ? ShiromedaColors.white : p.secondaryText,
+          (s) => s.contains(WidgetState.selected)
+              ? (isDark ? ShiromedaColors.deepGreenDark : ShiromedaColors.white)
+              : p.secondaryText,
         ),
         trackColor: WidgetStateProperty.resolveWith(
           (s) => s.contains(WidgetState.selected)
-              ? ShiromedaColors.deepGreen
+              ? (isDark ? p.primaryGreen : p.primaryAction)
               : p.divider,
         ),
       ),
       checkboxTheme: CheckboxThemeData(
         fillColor: WidgetStateProperty.resolveWith(
           (s) => s.contains(WidgetState.selected)
-              ? ShiromedaColors.deepGreen
+              ? (isDark ? p.primaryGreen : p.primaryAction)
               : Colors.transparent,
         ),
+        checkColor: WidgetStatePropertyAll(
+          isDark ? p.background : ShiromedaColors.white,
+        ),
+        side: BorderSide(color: p.border, width: 1.4),
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(4)),
       ),
       radioTheme: RadioThemeData(
         fillColor: WidgetStateProperty.resolveWith(
           (s) => s.contains(WidgetState.selected)
-              ? ShiromedaColors.deepGreen
+              ? p.primaryGreen
               : p.secondaryText,
         ),
       ),
       progressIndicatorTheme: ProgressIndicatorThemeData(
-        color: ShiromedaColors.deepGreen,
+        color: p.primaryGreen,
         linearTrackColor: p.divider,
       ),
     );
   }
 
-  static ThemeData get dark {
-    const p = ShiromedaPalette.dark;
-    final colorScheme = ColorScheme.dark(
-      primary: ShiromedaColors.deepGreenLight,
-      onPrimary: ShiromedaColors.white,
-      secondary: ShiromedaColors.ethiopianGold,
-      onSecondary: ShiromedaColors.deepGreenDark,
-      surface: p.cardBackground,
-      onSurface: p.primaryText,
-      surfaceContainerLowest: p.background,
-      surfaceContainerLow: p.secondaryBackground,
-      surfaceContainer: p.inputBackground,
-      error: p.error,
-      onError: ShiromedaColors.white,
-      outline: p.border,
-      outlineVariant: p.divider,
-    );
+  static ThemeData get light => _buildTheme(
+        brightness: Brightness.light,
+        p: ShiromedaPalette.light,
+        colorScheme: const ColorScheme.light(
+          primary: ShiromedaColors.deepGreen,
+          onPrimary: ShiromedaColors.white,
+          secondary: ShiromedaColors.ethiopianGold,
+          onSecondary: ShiromedaColors.deepGreenDark,
+          surface: ShiromedaColors.cardBackground,
+          onSurface: ShiromedaColors.primaryText,
+          surfaceContainerLowest: ShiromedaColors.background,
+          surfaceContainerLow: ShiromedaColors.secondaryBackground,
+          surfaceContainer: ShiromedaColors.inputBackground,
+          error: ShiromedaColors.error,
+          onError: ShiromedaColors.white,
+          outline: ShiromedaColors.border,
+          outlineVariant: ShiromedaColors.divider,
+        ),
+        onActionColor: ShiromedaColors.white,
+        chipSelectedBg: ShiromedaColors.deepGreen,
+        chipSelectedFg: ShiromedaColors.white,
+        focusBorderColor: ShiromedaColors.deepGreen,
+      );
 
-    final textTheme = _buildTextTheme(
-      primaryText: p.primaryText,
-      secondaryText: p.secondaryText,
-    );
-
-    return ThemeData(
-      useMaterial3: true,
-      brightness: Brightness.dark,
-      colorScheme: colorScheme,
-      scaffoldBackgroundColor: p.background,
-      fontFamilyFallback: _fontFallback,
-      extensions: const [p],
-      textTheme: textTheme,
-      appBarTheme: AppBarTheme(
-        backgroundColor: p.background,
-        foregroundColor: p.primaryText,
-        surfaceTintColor: Colors.transparent,
-        elevation: 0,
-        scrolledUnderElevation: 0,
-        centerTitle: false,
-        toolbarHeight: 58,
-        shape: Border(bottom: BorderSide(color: p.divider, width: 1)),
-        systemOverlayStyle: const SystemUiOverlayStyle(
-          statusBarColor: Colors.transparent,
-          statusBarIconBrightness: Brightness.light,
+  static ThemeData get dark => _buildTheme(
+        brightness: Brightness.dark,
+        p: ShiromedaPalette.dark,
+        colorScheme: const ColorScheme.dark(
+          primary: ShiromedaColors.darkPrimaryBrand,
+          onPrimary: ShiromedaColors.darkPrimaryText,
+          secondary: ShiromedaColors.darkGoldAccent,
+          onSecondary: ShiromedaColors.deepGreenDark,
+          surface: ShiromedaColors.darkSurface,
+          onSurface: ShiromedaColors.darkPrimaryText,
+          surfaceContainerLowest: ShiromedaColors.darkBackground,
+          surfaceContainerLow: ShiromedaColors.darkSecondaryBackground,
+          surfaceContainerHighest: ShiromedaColors.darkElevatedSurface,
+          surfaceContainer: ShiromedaColors.darkSurfaceAlt,
+          error: ShiromedaColors.darkError,
+          onError: ShiromedaColors.darkBackground,
+          outline: ShiromedaColors.darkBorder,
+          outlineVariant: ShiromedaColors.darkDivider,
         ),
-        iconTheme: IconThemeData(color: p.primaryText, size: 22),
-        titleTextStyle: TextStyle(
-          color: p.primaryText,
-          fontSize: 19,
-          fontWeight: FontWeight.w600,
-          letterSpacing: -0.25,
-          fontFamilyFallback: _fontFallback,
-        ),
-      ),
-      cardTheme: CardThemeData(
-        color: p.cardBackground,
-        surfaceTintColor: Colors.transparent,
-        elevation: 0,
-        margin: EdgeInsets.zero,
-        shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(14),
-          side: BorderSide(color: p.border, width: 1),
-        ),
-      ),
-      elevatedButtonTheme: ElevatedButtonThemeData(
-        style: ElevatedButton.styleFrom(
-          backgroundColor: ShiromedaColors.deepGreen,
-          foregroundColor: ShiromedaColors.white,
-          disabledBackgroundColor: p.border,
-          disabledForegroundColor: p.disabledText,
-          elevation: 0,
-          minimumSize: const Size(0, 50),
-          padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 13),
-          shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(12),
-          ),
-          textStyle: const TextStyle(
-            fontSize: 15,
-            fontWeight: FontWeight.w600,
-            letterSpacing: 0.1,
-            fontFamilyFallback: _fontFallback,
-          ),
-        ),
-      ),
-      outlinedButtonTheme: OutlinedButtonThemeData(
-        style: OutlinedButton.styleFrom(
-          backgroundColor: p.cardBackground,
-          foregroundColor: ShiromedaColors.ethiopianGold,
-          disabledForegroundColor: p.disabledText,
-          side: const BorderSide(color: ShiromedaColors.ethiopianGold, width: 1.2),
-          minimumSize: const Size(0, 48),
-          padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 12),
-          shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(12),
-          ),
-          textStyle: const TextStyle(
-            fontSize: 15,
-            fontWeight: FontWeight.w600,
-            fontFamilyFallback: _fontFallback,
-          ),
-        ),
-      ),
-      textButtonTheme: TextButtonThemeData(
-        style: TextButton.styleFrom(
-          foregroundColor: ShiromedaColors.ethiopianGold,
-          textStyle: const TextStyle(
-            fontSize: 14,
-            fontWeight: FontWeight.w600,
-            fontFamilyFallback: _fontFallback,
-          ),
-        ),
-      ),
-      floatingActionButtonTheme: FloatingActionButtonThemeData(
-        backgroundColor: ShiromedaColors.deepGreen,
-        foregroundColor: ShiromedaColors.white,
-        elevation: 2,
-        shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(14),
-        ),
-      ),
-      inputDecorationTheme: InputDecorationTheme(
-        filled: true,
-        fillColor: p.inputBackground,
-        contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 14),
-        hintStyle: TextStyle(color: p.secondaryText, fontSize: 14),
-        labelStyle: TextStyle(color: p.secondaryText, fontSize: 14),
-        border: OutlineInputBorder(
-          borderRadius: BorderRadius.circular(12),
-          borderSide: BorderSide(color: p.border),
-        ),
-        enabledBorder: OutlineInputBorder(
-          borderRadius: BorderRadius.circular(12),
-          borderSide: BorderSide(color: p.border),
-        ),
-        focusedBorder: OutlineInputBorder(
-          borderRadius: BorderRadius.circular(12),
-          borderSide: const BorderSide(color: ShiromedaColors.ethiopianGold, width: 1.5),
-        ),
-        errorBorder: OutlineInputBorder(
-          borderRadius: BorderRadius.circular(12),
-          borderSide: BorderSide(color: p.error),
-        ),
-        focusedErrorBorder: OutlineInputBorder(
-          borderRadius: BorderRadius.circular(12),
-          borderSide: BorderSide(color: p.error, width: 1.5),
-        ),
-      ),
-      chipTheme: ChipThemeData(
-        backgroundColor: p.cardBackground,
-        selectedColor: ShiromedaColors.deepGreen,
-        labelStyle: TextStyle(
-          fontSize: 13,
-          fontWeight: FontWeight.w500,
-          color: p.primaryText,
-        ),
-        secondaryLabelStyle: const TextStyle(
-          fontSize: 13,
-          fontWeight: FontWeight.w600,
-          color: ShiromedaColors.white,
-        ),
-        side: BorderSide(color: p.border),
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
-        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
-      ),
-      bottomNavigationBarTheme: BottomNavigationBarThemeData(
-        backgroundColor: p.cardBackground,
-        selectedItemColor: ShiromedaColors.ethiopianGold,
-        unselectedItemColor: p.secondaryText,
-        type: BottomNavigationBarType.fixed,
-        elevation: 0,
-      ),
-      navigationBarTheme: NavigationBarThemeData(
-        backgroundColor: p.cardBackground,
-        surfaceTintColor: Colors.transparent,
-        indicatorColor: p.greenSoft,
-      ),
-      dialogTheme: DialogThemeData(
-        backgroundColor: p.cardBackground,
-        surfaceTintColor: Colors.transparent,
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
-        titleTextStyle: textTheme.titleLarge,
-        contentTextStyle: textTheme.bodyMedium,
-      ),
-      bottomSheetTheme: BottomSheetThemeData(
-        backgroundColor: p.cardBackground,
-        surfaceTintColor: Colors.transparent,
-        shape: const RoundedRectangleBorder(
-          borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
-        ),
-      ),
-      snackBarTheme: SnackBarThemeData(
-        backgroundColor: p.cardBackground,
-        contentTextStyle: TextStyle(color: p.primaryText, fontSize: 13.5),
-        behavior: SnackBarBehavior.floating,
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
-      ),
-      dividerTheme: DividerThemeData(
-        color: p.divider,
-        thickness: 1,
-        space: 1,
-      ),
-      progressIndicatorTheme: ProgressIndicatorThemeData(
-        color: ShiromedaColors.ethiopianGold,
-        linearTrackColor: p.divider,
-      ),
-    );
-  }
+        onActionColor: ShiromedaColors.darkPrimaryText,
+        chipSelectedBg: ShiromedaColors.darkPrimaryAction,
+        chipSelectedFg: ShiromedaColors.darkPrimaryText,
+        focusBorderColor: ShiromedaColors.darkPrimaryBrand,
+      );
 }

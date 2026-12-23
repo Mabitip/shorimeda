@@ -1,5 +1,5 @@
 import 'package:flutter/material.dart';
-import '../core/theme/shiromeda_colors.dart';
+import '../core/theme/shiromeda_palette.dart';
 
 class EmptyStateView extends StatelessWidget {
   const EmptyStateView({
@@ -19,6 +19,8 @@ class EmptyStateView extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final palette = context.palette;
+
     return Center(
       child: Padding(
         padding: const EdgeInsets.all(28),
@@ -28,11 +30,11 @@ class EmptyStateView extends StatelessWidget {
             Container(
               width: 68,
               height: 68,
-              decoration: const BoxDecoration(
-                color: ShiromedaColors.deepGreenSoft,
+              decoration: BoxDecoration(
+                color: palette.greenSoft,
                 shape: BoxShape.circle,
               ),
-              child: Icon(icon, size: 32, color: ShiromedaColors.deepGreen),
+              child: Icon(icon, size: 32, color: palette.primaryGreen),
             ),
             const SizedBox(height: 16),
             Text(

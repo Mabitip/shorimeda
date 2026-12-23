@@ -148,9 +148,14 @@ class ApiClient {
   Future<Response<T>> delete<T>(
     String path, {
     Object? data,
+    Map<String, dynamic>? queryParameters,
   }) async {
     try {
-      return await dio.delete<T>(path, data: data);
+      return await dio.delete<T>(
+        path,
+        data: data,
+        queryParameters: queryParameters,
+      );
     } on DioException catch (e) {
       throw ApiException.fromDio(e);
     }

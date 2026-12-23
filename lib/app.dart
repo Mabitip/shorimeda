@@ -1,10 +1,13 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'config/app_router.dart';
 import 'core/localization/app_localizations.dart';
+import 'core/theme/shiromeda_palette.dart';
 import 'core/theme/shiromeda_theme.dart';
 import 'providers/locale_provider.dart';
+import 'widgets/notification_realtime_overlay.dart';
 
 class ShiromedaApp extends ConsumerWidget {
   const ShiromedaApp({super.key});
@@ -27,6 +30,7 @@ class ShiromedaApp extends ConsumerWidget {
       theme: ShiromedaTheme.light,
       darkTheme: ShiromedaTheme.dark,
       themeMode: themeMode,
+      themeAnimationDuration: const Duration(milliseconds: 180),
       locale: materialLocale,
       supportedLocales: const [Locale('en'), Locale('am')],
       localizationsDelegates: const [
@@ -34,6 +38,19 @@ class ShiromedaApp extends ConsumerWidget {
         GlobalWidgetsLocalizations.delegate,
         GlobalCupertinoLocalizations.delegate,
       ],
+      builder: (context, child) {
+        return Builder(
+          builder: (themedContext) {
+            final palette = themedContext.palette;
+            return AnnotatedRegion<SystemUiOverlayStyle>(
+              value: palette.systemOverlayStyle,
+              child: ShiromedaNotificationOverlay(
+                child: child ?? const SizedBox.shrink(),
+              ),
+            );
+          },
+        );
+      },
       routerConfig: router,
     );
   }

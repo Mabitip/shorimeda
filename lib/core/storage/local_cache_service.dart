@@ -262,6 +262,22 @@ class LocalCacheService {
   Future<void> cacheCategories(List<dynamic> items) =>
       _prefs.setString('shiromeda_categories_v1', jsonEncode(items));
 
+  List<Map<String, dynamic>>? getCachedFeaturedCreators() {
+    final raw = _prefs.getString('shiromeda_featured_creators_v1');
+    if (raw == null || raw.isEmpty) return null;
+    try {
+      final decoded = jsonDecode(raw);
+      return decoded is List
+          ? decoded.whereType<Map<String, dynamic>>().toList()
+          : null;
+    } catch (_) {
+      return null;
+    }
+  }
+
+  Future<void> cacheFeaturedCreators(List<dynamic> items) =>
+      _prefs.setString('shiromeda_featured_creators_v1', jsonEncode(items));
+
   Map<String, dynamic>? getCachedAds(String key) {
     final raw = _prefs.getString('shiromeda_ads_$key');
     if (raw == null || raw.isEmpty) return null;

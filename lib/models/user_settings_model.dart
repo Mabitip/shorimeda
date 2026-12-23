@@ -19,6 +19,11 @@ class UserSettingsModel {
     this.showPhoneOnListings = true,
     this.showLocationOnProfile = true,
     this.notificationPrivacy = false,
+    this.soundEnabled = true,
+    this.vibrationEnabled = true,
+    this.quietHoursEnabled = false,
+    this.quietHoursStart = '22:00',
+    this.quietHoursEnd = '07:00',
     this.allowPersonalizedRecommendations = true,
     this.preferredLanguage = 'en',
   });
@@ -38,6 +43,11 @@ class UserSettingsModel {
   final bool showPhoneOnListings;
   final bool showLocationOnProfile;
   final bool notificationPrivacy;
+  final bool soundEnabled;
+  final bool vibrationEnabled;
+  final bool quietHoursEnabled;
+  final String quietHoursStart;
+  final String quietHoursEnd;
   final bool allowPersonalizedRecommendations;
   final String preferredLanguage;
 
@@ -116,8 +126,33 @@ class UserSettingsModel {
       ),
       notificationPrivacy: JsonHelpers.boolean(
         json,
-        ['notificationPrivacy', 'notification_privacy'],
+        ['notificationPrivacy', 'notification_privacy', 'hideMessagePreviews'],
         false,
+      ),
+      soundEnabled: JsonHelpers.boolean(
+        json,
+        ['soundEnabled', 'sound_enabled'],
+        true,
+      ),
+      vibrationEnabled: JsonHelpers.boolean(
+        json,
+        ['vibrationEnabled', 'vibration_enabled'],
+        true,
+      ),
+      quietHoursEnabled: JsonHelpers.boolean(
+        json,
+        ['quietHoursEnabled', 'quiet_hours_enabled'],
+        false,
+      ),
+      quietHoursStart: JsonHelpers.str(
+        json,
+        ['quietHoursStart', 'quiet_hours_start'],
+        '22:00',
+      ),
+      quietHoursEnd: JsonHelpers.str(
+        json,
+        ['quietHoursEnd', 'quiet_hours_end'],
+        '07:00',
       ),
       allowPersonalizedRecommendations: JsonHelpers.boolean(
         json,
@@ -148,6 +183,11 @@ class UserSettingsModel {
         'showPhoneOnListings': showPhoneOnListings,
         'showLocationOnProfile': showLocationOnProfile,
         'notificationPrivacy': notificationPrivacy,
+        'soundEnabled': soundEnabled,
+        'vibrationEnabled': vibrationEnabled,
+        'quietHoursEnabled': quietHoursEnabled,
+        'quietHoursStart': quietHoursStart,
+        'quietHoursEnd': quietHoursEnd,
         'allowPersonalizedRecommendations': allowPersonalizedRecommendations,
         'preferredLanguage': preferredLanguage,
       };
@@ -162,6 +202,12 @@ class UserSettingsModel {
             productApprovedNotifications || productStatusNotifications,
         'promotionEnabled': promotionalNotifications || generalAnnouncements,
         'systemEnabled': systemNotifications,
+        'soundEnabled': soundEnabled,
+        'vibrationEnabled': vibrationEnabled,
+        'hideMessagePreviews': notificationPrivacy,
+        'quietHoursEnabled': quietHoursEnabled,
+        'quietHoursStart': quietHoursStart,
+        'quietHoursEnd': quietHoursEnd,
       };
 
   UserSettingsModel copyWith({
@@ -180,6 +226,11 @@ class UserSettingsModel {
     bool? showPhoneOnListings,
     bool? showLocationOnProfile,
     bool? notificationPrivacy,
+    bool? soundEnabled,
+    bool? vibrationEnabled,
+    bool? quietHoursEnabled,
+    String? quietHoursStart,
+    String? quietHoursEnd,
     bool? allowPersonalizedRecommendations,
     String? preferredLanguage,
   }) {
@@ -204,6 +255,11 @@ class UserSettingsModel {
       showLocationOnProfile:
           showLocationOnProfile ?? this.showLocationOnProfile,
       notificationPrivacy: notificationPrivacy ?? this.notificationPrivacy,
+      soundEnabled: soundEnabled ?? this.soundEnabled,
+      vibrationEnabled: vibrationEnabled ?? this.vibrationEnabled,
+      quietHoursEnabled: quietHoursEnabled ?? this.quietHoursEnabled,
+      quietHoursStart: quietHoursStart ?? this.quietHoursStart,
+      quietHoursEnd: quietHoursEnd ?? this.quietHoursEnd,
       allowPersonalizedRecommendations: allowPersonalizedRecommendations ??
           this.allowPersonalizedRecommendations,
       preferredLanguage: preferredLanguage ?? this.preferredLanguage,

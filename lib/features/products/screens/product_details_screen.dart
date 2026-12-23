@@ -8,7 +8,7 @@ import 'package:url_launcher/url_launcher.dart';
 import '../../../config/api_config.dart';
 import '../../../core/localization/app_localizations.dart';
 import '../../../core/network/api_exception.dart';
-import '../../../core/theme/shiromeda_colors.dart';
+import '../../../core/theme/shiromeda_palette.dart';
 import '../../../core/utils/formatters.dart';
 import '../../../models/product_model.dart';
 import '../../../providers/auth_provider.dart';
@@ -329,11 +329,11 @@ class _ProductDetailsScreenState extends ConsumerState<ProductDetailsScreen> {
               children: [
                 if (images.isEmpty)
                   Container(
-                    color: ShiromedaColors.surfaceAlt,
-                    child: const Icon(
+                    color: context.palette.inputBackground,
+                    child: Icon(
                       Icons.checkroom_outlined,
                       size: 64,
-                      color: ShiromedaColors.mutedText,
+                      color: context.palette.mutedText,
                     ),
                   )
                 else
@@ -417,7 +417,7 @@ class _ProductDetailsScreenState extends ConsumerState<ProductDetailsScreen> {
               children: [
                 if (isOwner) ...[
                   Card(
-                    color: ShiromedaColors.deepGreenSoft,
+                    color: context.palette.greenSoft,
                     child: Padding(
                       padding: const EdgeInsets.all(12),
                       child: Column(
@@ -425,17 +425,17 @@ class _ProductDetailsScreenState extends ConsumerState<ProductDetailsScreen> {
                         children: [
                           Row(
                             children: [
-                              const Icon(
+                              Icon(
                                 Icons.storefront_rounded,
-                                color: ShiromedaColors.deepGreen,
+                                color: context.palette.primaryGreen,
                                 size: 18,
                               ),
                               const SizedBox(width: 6),
-                              const Text(
+                              Text(
                                 'Your Listing Controls',
                                 style: TextStyle(
                                   fontWeight: FontWeight.w800,
-                                  color: ShiromedaColors.deepGreen,
+                                  color: context.palette.primaryGreen,
                                 ),
                               ),
                               const Spacer(),
@@ -574,10 +574,10 @@ class _ProductDetailsScreenState extends ConsumerState<ProductDetailsScreen> {
                     isRent: isRent,
                     rentPeriod: product.rentPeriod,
                   ),
-                  style: const TextStyle(
+                  style: TextStyle(
                     fontSize: 22,
                     fontWeight: FontWeight.w800,
-                    color: ShiromedaColors.deepGreen,
+                    color: context.palette.primaryGreen,
                   ),
                 ),
                 if (product.status == ProductStatus.rejected &&
@@ -586,13 +586,13 @@ class _ProductDetailsScreenState extends ConsumerState<ProductDetailsScreen> {
                   Container(
                     padding: const EdgeInsets.all(12),
                     decoration: BoxDecoration(
-                      color: ShiromedaColors.errorSoft,
+                      color: context.palette.errorSoft,
                       borderRadius: BorderRadius.circular(12),
                     ),
                     child: Text(
                       'Rejection reason: ${product.rejectionReason!}',
-                      style: const TextStyle(
-                        color: ShiromedaColors.error,
+                      style: TextStyle(
+                        color: context.palette.error,
                         fontWeight: FontWeight.w600,
                       ),
                     ),
@@ -615,8 +615,8 @@ class _ProductDetailsScreenState extends ConsumerState<ProductDetailsScreen> {
                               ?.copyWith(
                                 fontWeight: FontWeight.w800,
                                 color: isRent
-                                    ? ShiromedaColors.deepGreen
-                                    : ShiromedaColors.ethiopianGoldDark,
+                                    ? context.palette.primaryGreen
+                                    : context.palette.warning,
                               ),
                         ),
                         const SizedBox(height: 8),
@@ -710,11 +710,11 @@ class _ProductDetailsScreenState extends ConsumerState<ProductDetailsScreen> {
                 Card(
                   child: ListTile(
                     onTap: () => _openLocationOnMap(product),
-                    leading: const CircleAvatar(
-                      backgroundColor: ShiromedaColors.deepGreenSoft,
+                    leading: CircleAvatar(
+                      backgroundColor: context.palette.greenSoft,
                       child: Icon(
                         Icons.location_on_outlined,
-                        color: ShiromedaColors.deepGreen,
+                        color: context.palette.primaryGreen,
                       ),
                     ),
                     title: Text(
@@ -727,9 +727,9 @@ class _ProductDetailsScreenState extends ConsumerState<ProductDetailsScreen> {
                           : 'Tap to view area on map',
                       style: Theme.of(context).textTheme.bodySmall,
                     ),
-                    trailing: const Icon(
+                    trailing: Icon(
                       Icons.map_outlined,
-                      color: ShiromedaColors.deepGreen,
+                      color: context.palette.primaryGreen,
                     ),
                   ),
                 ),
@@ -762,7 +762,7 @@ class _ProductDetailsScreenState extends ConsumerState<ProductDetailsScreen> {
                         children: [
                           CircleAvatar(
                             radius: 26,
-                            backgroundColor: ShiromedaColors.deepGreenSoft,
+                            backgroundColor: context.palette.greenSoft,
                             backgroundImage:
                                 product.seller!.avatarUrl != null &&
                                         product.seller!.avatarUrl!.isNotEmpty
@@ -926,8 +926,8 @@ class _ProductDetailsScreenState extends ConsumerState<ProductDetailsScreen> {
                           height: 6,
                           decoration: BoxDecoration(
                             color: _featuredIndex == i
-                                ? ShiromedaColors.ethiopianGold
-                                : ShiromedaColors.border,
+                                ? context.palette.goldAccent
+                                : context.palette.border,
                             borderRadius: BorderRadius.circular(3),
                           ),
                         ),

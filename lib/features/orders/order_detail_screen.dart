@@ -3,7 +3,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import '../../core/network/api_exception.dart';
-import '../../core/theme/shiromeda_colors.dart';
+import '../../core/theme/shiromeda_palette.dart';
 import '../../core/utils/formatters.dart';
 import '../../models/order_model.dart';
 import '../../providers/core_providers.dart';
@@ -85,7 +85,7 @@ class _OrderDetailScreenState extends ConsumerState<OrderDetailScreen> {
     return Scaffold(
       appBar: AppBar(title: Text('Order #${order.orderNumber}')),
       body: RefreshIndicator(
-        color: ShiromedaColors.deepGreen,
+        color: context.palette.primaryGreen,
         onRefresh: _load,
         child: ListView(
           padding: const EdgeInsets.all(16),
@@ -106,7 +106,7 @@ class _OrderDetailScreenState extends ConsumerState<OrderDetailScreen> {
                             fit: BoxFit.cover,
                           )
                         : Container(
-                            color: ShiromedaColors.surfaceAlt,
+                            color: context.palette.inputBackground,
                             child: const Icon(Icons.checkroom_outlined),
                           ),
                   ),

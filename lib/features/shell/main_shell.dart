@@ -7,6 +7,21 @@ import '../../providers/auth_provider.dart';
 import '../../providers/locale_provider.dart';
 import '../../widgets/offline_banner.dart';
 import '../../widgets/shiromeda_bottom_nav.dart';
+import '../../widgets/shiromeda_drawer.dart';
+
+final GlobalKey<ScaffoldState> mainShellScaffoldKey =
+    GlobalKey<ScaffoldState>();
+
+/// Opens the root [ShiromedaDrawer] whether invoked from an inner tab
+/// [Scaffold] or directly inside a test/parent [Scaffold] with a drawer.
+void openShiromedaDrawer(BuildContext context) {
+  final scaffold = Scaffold.maybeOf(context);
+  if (scaffold != null && scaffold.hasDrawer) {
+    scaffold.openDrawer();
+    return;
+  }
+  mainShellScaffoldKey.currentState?.openDrawer();
+}
 
 class MainShell extends ConsumerWidget {
   const MainShell({
@@ -23,6 +38,9 @@ class MainShell extends ConsumerWidget {
     final isAuthenticated = ref.watch(authProvider).isAuthenticated;
 
     return Scaffold(
+      key: mainShellScaffoldKey,
+      drawer: const ShiromedaDrawer(),
+      drawerEnableOpenDragGesture: true,
       body: Column(
         children: [
           const OfflineBanner(),

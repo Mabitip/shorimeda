@@ -1,6 +1,8 @@
 import crypto from "node:crypto";
-import type { NextRequest } from "next/server";
+import { NextResponse, type NextRequest } from "next/server";
 import { dbQuery } from "@/lib/db/pool";
+
+export const USER_SESSION_COOKIE = "shiromeda_user_token";
 
 export interface UserTokenPayload {
   sub: string;
@@ -14,12 +16,15 @@ export interface DbMarketplaceUserRow {
   full_name: string;
   username: string | null;
   email: string;
-  phone: string;
+  phone: string | null;
   password_hash: string | null;
   avatar_url: string | null;
   location: string | null;
   status: string;
   is_verified: boolean;
+  email_verified?: boolean;
+  phone_verified?: boolean;
+  auth_provider?: string;
   wallet_balance_etb: string | number;
   created_at: string;
   listings_count?: number;
@@ -101,9 +106,37 @@ export function verifyUserToken(
 
 export function getBearerTokenFromRequest(req: NextRequest): string | null {
   const auth = req.headers.get("authorization");
-  if (!auth?.toLowerCase().startsWith("bearer ")) return null;
-  const token = auth.slice(7).trim();
-  return token || null;
+  if (auth?.toLowerCase().startsWith("bearer ")) {
+    const token = auth.slice(7).trim();
+    if (token) return token;
+  }
+  const cookieToken = req.cookies.get(USER_SESSION_COOKIE)?.value?.trim();
+  return cookieToken || null;
+}
+
+export function setUserSessionCookie(
+  res: NextResponse,
+  accessToken: string
+): NextResponse {
+  res.cookies.set(USER_SESSION_COOKIE, accessToken, {
+    httpOnly: true,
+    sameSite: "lax",
+    secure: process.env.NODE_ENV === "production",
+    path: "/",
+    maxAge: 60 * 60 * 24 * 7,
+  });
+  return res;
+}
+
+export function clearUserSessionCookie(res: NextResponse): NextResponse {
+  res.cookies.set(USER_SESSION_COOKIE, "", {
+    httpOnly: true,
+    sameSite: "lax",
+    secure: process.env.NODE_ENV === "production",
+    path: "/",
+    maxAge: 0,
+  });
+  return res;
 }
 
 export function normalizeEthiopianPhone(raw: string): string {
@@ -117,17 +150,19 @@ export function normalizeEthiopianPhone(raw: string): string {
 }
 
 export function serializeMarketplaceUser(row: DbMarketplaceUserRow) {
+  const hasPhone = Boolean(row.phone && row.phone.trim().length > 0);
   return {
     id: row.id,
     fullName: row.full_name,
     username: row.username,
     email: row.email,
-    phone: row.phone,
+    phone: row.phone ?? "",
     avatarUrl: row.avatar_url,
     location: row.location ?? "Addis Ababa, Ethiopia",
     isVerified: row.is_verified,
-    emailVerified: row.is_verified,
-    phoneVerified: row.is_verified,
+    emailVerified: Boolean(row.email_verified ?? row.is_verified),
+    phoneVerified: Boolean(row.phone_verified ?? (hasPhone && row.is_verified)),
+    authProvider: row.auth_provider ?? "local",
     rating: 4.9,
     listingsCount: Number(row.listings_count ?? 0),
     salesAndRentalsCount: Number(row.sales_and_rentals_count ?? 0),
@@ -141,6 +176,9 @@ export async function fetchUserWithStatsById(userId: string) {
     `SELECT
        u.id, u.full_name, u.username, u.email, u.phone, u.password_hash,
        u.avatar_url, u.location, u.status, u.is_verified,
+       COALESCE(u.email_verified, u.is_verified) AS email_verified,
+       COALESCE(u.phone_verified, FALSE) AS phone_verified,
+       COALESCE(u.auth_provider, 'local') AS auth_provider,
        u.wallet_balance_etb, u.created_at,
        (SELECT COUNT(*)::int FROM products p WHERE p.seller_id = u.id) AS listings_count,
        (SELECT COUNT(*)::int FROM orders o WHERE o.seller_id = u.id OR o.customer_id = u.id) AS sales_and_rentals_count
@@ -150,4 +188,14 @@ export async function fetchUserWithStatsById(userId: string) {
     [userId]
   );
   return res.rows[0] ?? null;
+}
+
+export async function authenticateMarketplaceUser(req: NextRequest) {
+  const token = getBearerTokenFromRequest(req);
+  if (!token) return null;
+  const payload = verifyUserToken(token, "user_access");
+  if (!payload) return null;
+  const user = await fetchUserWithStatsById(payload.sub);
+  if (!user || user.status === "suspended") return null;
+  return user;
 }

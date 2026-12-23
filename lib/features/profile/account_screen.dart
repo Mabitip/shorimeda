@@ -3,7 +3,6 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import '../../core/localization/app_localizations.dart';
-import '../../core/theme/shiromeda_colors.dart';
 import '../../core/theme/shiromeda_palette.dart';
 import '../../core/utils/formatters.dart';
 import '../../models/product_model.dart';
@@ -18,6 +17,7 @@ import '../settings/widgets/guest_login_prompt.dart';
 import '../settings/widgets/settings_header.dart';
 import '../settings/widgets/settings_section.dart';
 import '../settings/widgets/settings_tile.dart';
+import '../shell/main_shell.dart';
 
 class AccountScreen extends ConsumerStatefulWidget {
   const AccountScreen({super.key});
@@ -91,7 +91,12 @@ class _AccountScreenState extends ConsumerState<AccountScreen> {
 
       return Scaffold(
         appBar: AppBar(
-          titleSpacing: 16,
+          leading: IconButton(
+            tooltip: 'Menu',
+            icon: const Icon(Icons.menu_rounded),
+            onPressed: () => openShiromedaDrawer(context),
+          ),
+          titleSpacing: 4,
           title: const ShiromedaLogo(size: 28, wordmarkSize: 19),
           actions: [
             IconButton(
@@ -194,11 +199,17 @@ class _AccountScreenState extends ConsumerState<AccountScreen> {
     return Scaffold(
       backgroundColor: palette.secondaryBackground,
       appBar: AppBar(
-        backgroundColor: ShiromedaColors.deepGreen,
+        backgroundColor:
+            palette.isDark ? palette.elevatedSurface : ShiromedaColors.deepGreen,
         foregroundColor: Colors.white,
         elevation: 0,
         scrolledUnderElevation: 0,
-        titleSpacing: 16,
+        leading: IconButton(
+          tooltip: 'Menu',
+          icon: const Icon(Icons.menu_rounded, color: Colors.white),
+          onPressed: () => openShiromedaDrawer(context),
+        ),
+        titleSpacing: 4,
         title: const Text(
           'My Profile',
           style: TextStyle(
@@ -298,7 +309,9 @@ class _AccountScreenState extends ConsumerState<AccountScreen> {
                 Container(
                   height: 88,
                   width: double.infinity,
-                  color: ShiromedaColors.deepGreen,
+                  color: palette.isDark
+                      ? palette.elevatedSurface
+                      : ShiromedaColors.deepGreen,
                   child: const Stack(
                     fit: StackFit.expand,
                     children: [
@@ -324,13 +337,15 @@ class _AccountScreenState extends ConsumerState<AccountScreen> {
                       color: palette.cardBackground,
                       borderRadius: BorderRadius.circular(20),
                       border: Border.all(color: palette.border),
-                      boxShadow: [
-                        BoxShadow(
-                          color: Colors.black.withValues(alpha: 0.05),
-                          blurRadius: 16,
-                          offset: const Offset(0, 6),
-                        ),
-                      ],
+                      boxShadow: palette.isDark
+                          ? null
+                          : [
+                              BoxShadow(
+                                color: Colors.black.withValues(alpha: 0.05),
+                                blurRadius: 16,
+                                offset: const Offset(0, 6),
+                              ),
+                            ],
                     ),
                     padding: const EdgeInsets.all(16),
                     child: Column(
@@ -494,9 +509,8 @@ class _AccountScreenState extends ConsumerState<AccountScreen> {
                             _AccountPill(
                               icon: Icons.storefront_outlined,
                               label: 'Storefront Ready',
-                              bgColor: ShiromedaColors.ethiopianGold
-                                  .withValues(alpha: 0.14),
-                              fgColor: const Color(0xFF8F610C),
+                              bgColor: palette.warningSoft,
+                              fgColor: palette.warning,
                             ),
                           ],
                         ),

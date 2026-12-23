@@ -109,9 +109,10 @@ export async function notifyRecipientPush(params: {
   previewText: string;
   isMuted: boolean;
 }): Promise<void> {
-  const title = params.productTitle
-    ? `${params.senderName} · ${params.productTitle}`
-    : params.senderName;
+  const title = `New message from ${params.senderName}`;
+  const body = params.productTitle
+    ? `${params.productTitle}: ${params.previewText}`
+    : params.previewText;
 
   await dispatchUserNotification({
     userId: params.recipientId,
@@ -119,13 +120,62 @@ export async function notifyRecipientPush(params: {
     category: "messages",
     priority: "high",
     title,
-    body: params.previewText.slice(0, 120),
+    body: body.slice(0, 140),
     targetType: "conversation",
     targetId: params.conversationId,
     deepLink: `/messages/${params.conversationId}`,
     eventKey: params.messageId ? `chat_msg_${params.messageId}` : null,
     skipPush: params.isMuted,
   });
+}
+
+export function buildMessageSelectSql(viewerUserIdParamIndex: number): string {
+  return `
+    SELECT
+      m.id,
+      m.conversation_id AS "conversationId",
+      m.sender_id AS "senderId",
+      m.message_type AS "messageType",
+      CASE WHEN m.deleted_at IS NOT NULL THEN 'This message was deleted' ELSE m.message_text END AS "messageText",
+      CASE WHEN m.deleted_at IS NOT NULL THEN '[]'::jsonb ELSE m.attachment_metadata END AS attachments,
+      m.reply_to_message_id AS "replyToMessageId",
+      CASE WHEN rm.id IS NOT NULL THEN json_build_object(
+        'id', rm.id,
+        'senderId', rm.sender_id,
+        'messageText', CASE WHEN rm.deleted_at IS NOT NULL THEN 'Message deleted' ELSE rm.message_text END
+      ) ELSE NULL END AS "replyTo",
+      m.client_message_id AS "clientMessageId",
+      m.delivery_status AS "deliveryStatus",
+      (m.deleted_at IS NOT NULL) AS "isDeleted",
+      COALESCE(m.is_pinned, FALSE) AS "isPinned",
+      m.forwarded_from_id AS "forwardedFromId",
+      m.edited_at AS "editedAt",
+      m.created_at AS "createdAt",
+      COALESCE(
+        (
+          SELECT json_agg(
+            json_build_object(
+              'reaction', r.reaction,
+              'count', r.cnt,
+              'reactedByMe', r.reacted_by_me
+            )
+            ORDER BY r.cnt DESC, r.reaction ASC
+          )
+          FROM (
+            SELECT
+              mr.reaction,
+              COUNT(*)::int AS cnt,
+              BOOL_OR(mr.user_id = $${viewerUserIdParamIndex}) AS reacted_by_me
+            FROM message_reactions mr
+            WHERE mr.message_id = m.id
+            GROUP BY mr.reaction
+          ) r
+        ),
+        '[]'::json
+      ) AS reactions
+    FROM messages m
+    LEFT JOIN messages rm ON rm.id = m.reply_to_message_id
+  `;
 }
 
 export async function fetchConversationSummaryForUser(
@@ -141,6 +191,8 @@ export async function fetchConversationSummaryForUser(
        c.last_message_at AS "lastMessageAt",
        COALESCE(me.muted, FALSE) AS muted,
        COALESCE(me.archived, FALSE) AS archived,
+       COALESCE(me.is_pinned, FALSE) AS "isPinned",
+       COALESCE(me.marked_unread, FALSE) AS "markedUnread",
        EXISTS (
          SELECT 1 FROM user_blocks ub
          WHERE (ub.blocker_id = $2 AND ub.blocked_id = other.id)
@@ -150,14 +202,24 @@ export async function fetchConversationSummaryForUser(
          SELECT 1 FROM user_blocks ub
          WHERE ub.blocker_id = $2 AND ub.blocked_id = other.id
        ) AS "blockedByMe",
-       0::int AS "unreadCount",
+       GREATEST(
+         CASE WHEN COALESCE(me.marked_unread, FALSE) THEN 1 ELSE 0 END,
+         (
+           SELECT COUNT(*)::int FROM messages m
+           WHERE m.conversation_id = c.id
+             AND m.sender_id <> $2
+             AND m.deleted_at IS NULL
+             AND NOT (COALESCE(m.deleted_for_user_ids, '[]'::jsonb) ? $2)
+             AND (me.last_read_at IS NULL OR m.created_at > me.last_read_at)
+         )
+       ) AS "unreadCount",
        json_build_object(
          'id', other.id,
          'fullName', other.full_name,
          'avatarUrl', other.avatar_url,
          'isVerified', other.is_verified,
-         'isOnline', (other.show_online_status AND other.last_active_at > NOW() - INTERVAL '2 minutes'),
-         'lastSeenAt', CASE WHEN other.show_online_status THEN other.last_active_at ELSE NULL END
+         'isOnline', (COALESCE(other.show_online_status, TRUE) AND other.last_active_at > NOW() - INTERVAL '2 minutes'),
+         'lastSeenAt', CASE WHEN COALESCE(other.show_last_seen, TRUE) AND COALESCE(other.show_online_status, TRUE) THEN other.last_active_at ELSE NULL END
        ) AS "otherParticipant",
        CASE WHEN p.id IS NOT NULL THEN json_build_object(
          'id', p.id,
@@ -166,7 +228,8 @@ export async function fetchConversationSummaryForUser(
          'listingType', p.listing_type,
          'rentPeriod', p.rent_period,
          'thumbnailUrl', p.thumbnail_url,
-         'status', p.status
+         'status', p.status,
+         'availabilityStatus', p.availability_status
        ) ELSE NULL END AS product
      FROM conversations c
      LEFT JOIN conversation_participants me

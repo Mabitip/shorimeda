@@ -25,41 +25,6 @@ abstract final class SampleCatalogData {
     ),
   ];
 
-  static const List<CreatorSpotlight> creators = [
-    CreatorSpotlight(
-      id: 'seller-lydia',
-      fullName: 'Lydia Habesha',
-      username: 'lydia_habesha',
-      rating: 4.9,
-      isVerified: true,
-      location: 'Addis Ababa',
-    ),
-    CreatorSpotlight(
-      id: 'seller-kenenisa',
-      fullName: 'Kenenisa Crafts',
-      username: 'kenenisa_crafts',
-      rating: 4.8,
-      isVerified: true,
-      location: 'Adama',
-    ),
-    CreatorSpotlight(
-      id: 'seller-saba',
-      fullName: 'Saba Boutique',
-      username: 'saba_boutique',
-      rating: 4.9,
-      isVerified: true,
-      location: 'Bole, Addis Ababa',
-    ),
-    CreatorSpotlight(
-      id: 'seller-taitu',
-      fullName: 'Taitu Heritage',
-      username: 'taitu_heritage',
-      rating: 4.7,
-      isVerified: true,
-      location: 'Gondar',
-    ),
-  ];
-
   static final List<ProductModel> products = [
     ProductModel(
       id: 'sample-1',

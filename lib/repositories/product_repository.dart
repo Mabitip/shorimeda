@@ -199,29 +199,81 @@ class ProductRepository {
     }
   }
 
-  Future<List<CreatorSpotlight>> fetchFeaturedCreators() async {
+  Future<List<CreatorSpotlight>> fetchFeaturedCreators({
+    ListingType? listingType,
+    String? category,
+    String? occasion,
+    String? region,
+    String? location,
+    String? query,
+    int limit = 10,
+    CancelToken? cancelToken,
+  }) async {
+    final hasFilters = listingType != null ||
+        (category != null && category.isNotEmpty) ||
+        (occasion != null && occasion.isNotEmpty && occasion != 'All') ||
+        (region != null && region.isNotEmpty) ||
+        (location != null && location.isNotEmpty && location != 'All') ||
+        (query != null && query.trim().isNotEmpty);
+
     try {
-      final res = await _api.get<dynamic>(ApiEndpoints.featuredCreators);
+      final res = await _api.get<dynamic>(
+        ApiEndpoints.featuredCreators,
+        queryParameters: {
+          'limit': limit,
+          if (listingType != null) 'listingType': listingType.value,
+          if (category != null && category.isNotEmpty) 'category': category,
+          if (occasion != null && occasion.isNotEmpty && occasion != 'All')
+            'occasion': occasion,
+          if (region != null && region.isNotEmpty) 'region': region,
+          if (location != null && location.isNotEmpty && location != 'All')
+            'location': location,
+          if (query != null && query.trim().isNotEmpty) 'q': query.trim(),
+        },
+        cancelToken: cancelToken,
+      );
       final raw = res.data;
       final list = raw is List
           ? raw
           : (JsonHelpers.unwrapData(raw)['creators'] ??
                   JsonHelpers.unwrapData(raw)['items']) as List<dynamic>? ??
               const [];
-      return list
+      final parsed = list
           .whereType<Map<String, dynamic>>()
           .map(CreatorSpotlight.fromJson)
+          .where((c) => c.id.isNotEmpty && c.fullName.isNotEmpty)
           .toList();
-    } on ApiException {
-      if (ApiConfig.allowSampleCatalog) {
-        return SampleCatalogData.creators;
+
+      if (!hasFilters && limit <= 10) {
+        await _cache.cacheFeaturedCreators(
+          parsed.map((c) => c.toJson()).toList(),
+        );
       }
-      rethrow;
+      return parsed;
+    } on ApiException catch (e) {
+      if (e.kind == ApiErrorKind.cancelled) rethrow;
+      if (!hasFilters) {
+        final cached = _cache.getCachedFeaturedCreators();
+        if (cached != null && cached.isNotEmpty) {
+          return cached.map(CreatorSpotlight.fromJson).toList();
+        }
+      }
+      return const [];
     }
   }
 
-  Future<void> toggleFollowCreator(String creatorId) async {
-    await _api.post<void>(ApiEndpoints.toggleFollowCreator(creatorId));
+  Future<bool?> toggleFollowCreator(String creatorId) async {
+    final res = await _api.post<dynamic>(
+      ApiEndpoints.toggleFollowCreator(creatorId),
+    );
+    final raw = res.data;
+    if (raw is Map<String, dynamic>) {
+      final data = JsonHelpers.unwrapData(raw);
+      if (data.containsKey('isFollowing') || data.containsKey('following')) {
+        return JsonHelpers.boolean(data, ['isFollowing', 'following']);
+      }
+    }
+    return null;
   }
 
   Future<PaginatedResponse<ProductModel>> fetchProducts(

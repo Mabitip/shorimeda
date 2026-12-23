@@ -1,7 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:geolocator/geolocator.dart';
-import '../../../core/theme/shiromeda_colors.dart';
+import '../../../core/theme/shiromeda_palette.dart';
 import '../../../providers/core_providers.dart';
 import '../models/product_location_model.dart';
 import '../providers/product_management_provider.dart';
@@ -392,21 +392,21 @@ class _ProductLocationScreenState extends ConsumerState<ProductLocationScreen> {
           Container(
             padding: const EdgeInsets.all(14),
             decoration: BoxDecoration(
-              color: ShiromedaColors.deepGreenSoft,
+              color: context.palette.greenSoft,
               borderRadius: BorderRadius.circular(14),
               border: Border.all(
-                color: ShiromedaColors.deepGreen.withValues(alpha: 0.3),
+                color: context.palette.primaryGreen.withValues(alpha: 0.3),
               ),
             ),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                const Text(
+                Text(
                   'Public Location Preview',
                   style: TextStyle(
                     fontSize: 12,
                     fontWeight: FontWeight.w700,
-                    color: ShiromedaColors.deepGreen,
+                    color: context.palette.primaryGreen,
                   ),
                 ),
                 const SizedBox(height: 4),

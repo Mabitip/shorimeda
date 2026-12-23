@@ -1,5 +1,5 @@
 import 'package:flutter/material.dart';
-import '../../../core/theme/shiromeda_colors.dart';
+import '../../../core/theme/shiromeda_palette.dart';
 import '../../../core/utils/formatters.dart';
 import '../../../models/product_model.dart';
 import '../../../widgets/shiromeda_image.dart';
@@ -39,22 +39,25 @@ class SellerProductCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final palette = context.palette;
     final isRent = product.listingType == ListingType.rent;
 
     return Container(
       decoration: BoxDecoration(
-        color: Theme.of(context).cardTheme.color ?? ShiromedaColors.white,
+        color: palette.cardBackground,
         borderRadius: BorderRadius.circular(16),
         border: Border.all(
-          color: ShiromedaColors.ethiopianGold.withValues(alpha: 0.3),
+          color: palette.border,
         ),
-        boxShadow: [
-          BoxShadow(
-            color: ShiromedaColors.deepGreen.withValues(alpha: 0.05),
-            blurRadius: 10,
-            offset: const Offset(0, 3),
-          ),
-        ],
+        boxShadow: palette.isDark
+            ? null
+            : [
+                BoxShadow(
+                  color: ShiromedaColors.deepGreen.withValues(alpha: 0.05),
+                  blurRadius: 10,
+                  offset: const Offset(0, 3),
+                ),
+              ],
       ),
       clipBehavior: Clip.antiAlias,
       child: Material(
@@ -65,7 +68,7 @@ class SellerProductCard extends StatelessWidget {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              const TibebWovenStrip(height: 3.5),
+              TibebWovenStrip(height: 3.5, dark: palette.isDark),
               Padding(
                 padding: const EdgeInsets.all(14),
                 child: Column(
@@ -188,8 +191,8 @@ class SellerProductCard extends StatelessWidget {
                   ),
                   decoration: BoxDecoration(
                     color: product.isOutOfStock
-                        ? ShiromedaColors.errorSoft
-                        : ShiromedaColors.deepGreenSoft.withValues(alpha: 0.65),
+                        ? palette.errorSoft
+                        : palette.greenSoft.withValues(alpha: 0.7),
                     borderRadius: BorderRadius.circular(10),
                   ),
                   child: Row(
@@ -198,8 +201,8 @@ class SellerProductCard extends StatelessWidget {
                         Icons.inventory_2_outlined,
                         size: 16,
                         color: product.isOutOfStock
-                            ? ShiromedaColors.error
-                            : ShiromedaColors.deepGreen,
+                            ? palette.error
+                            : palette.primaryGreen,
                       ),
                       const SizedBox(width: 6),
                       Expanded(
@@ -211,8 +214,8 @@ class SellerProductCard extends StatelessWidget {
                             fontSize: 12.5,
                             fontWeight: FontWeight.w700,
                             color: product.isOutOfStock
-                                ? ShiromedaColors.error
-                                : ShiromedaColors.deepGreen,
+                                ? palette.error
+                                : palette.primaryGreen,
                           ),
                         ),
                       ),
@@ -240,14 +243,14 @@ class SellerProductCard extends StatelessWidget {
                   width: double.infinity,
                   padding: const EdgeInsets.all(10),
                   decoration: BoxDecoration(
-                    color: ShiromedaColors.errorSoft,
+                    color: palette.errorSoft,
                     borderRadius: BorderRadius.circular(10),
                   ),
                   child: Text(
                     'Rejection reason: ${product.rejectionReason!}',
-                    style: const TextStyle(
+                    style: TextStyle(
                       fontSize: 12,
-                      color: ShiromedaColors.error,
+                      color: palette.error,
                       fontWeight: FontWeight.w600,
                     ),
                   ),
@@ -382,10 +385,11 @@ class _MetaChip extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final palette = context.palette;
     return Row(
       mainAxisSize: MainAxisSize.min,
       children: [
-        Icon(icon, size: 13, color: ShiromedaColors.secondaryText),
+        Icon(icon, size: 13, color: palette.secondaryText),
         const SizedBox(width: 4),
         Text(
           text,
@@ -404,6 +408,7 @@ class _QtyIconButton extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final palette = context.palette;
     return InkWell(
       borderRadius: BorderRadius.circular(8),
       onTap: onTap,
@@ -411,9 +416,9 @@ class _QtyIconButton extends StatelessWidget {
         padding: const EdgeInsets.all(4),
         decoration: BoxDecoration(
           borderRadius: BorderRadius.circular(8),
-          border: Border.all(color: ShiromedaColors.deepGreen),
+          border: Border.all(color: palette.primaryGreen),
         ),
-        child: Icon(icon, size: 16, color: ShiromedaColors.deepGreen),
+        child: Icon(icon, size: 16, color: palette.primaryGreen),
       ),
     );
   }

@@ -1,7 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
-import '../../core/theme/shiromeda_colors.dart';
+import '../../core/theme/shiromeda_palette.dart';
 import '../../core/utils/formatters.dart';
 import '../../core/utils/validators.dart';
 import '../../providers/auth_provider.dart';
@@ -86,26 +86,26 @@ class _DeleteAccountScreenState extends ConsumerState<DeleteAccountScreen> {
               Container(
                 padding: const EdgeInsets.all(16),
                 decoration: BoxDecoration(
-                  color: ShiromedaColors.errorSoft,
+                  color: context.palette.errorSoft,
                   borderRadius: BorderRadius.circular(16),
                   border: Border.all(
-                    color: ShiromedaColors.error.withValues(alpha: 0.35),
+                    color: context.palette.error.withValues(alpha: 0.35),
                   ),
                 ),
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    const Row(
+                    Row(
                       children: [
                         Icon(
                           Icons.warning_amber_rounded,
-                          color: ShiromedaColors.error,
+                          color: context.palette.error,
                         ),
-                        SizedBox(width: 8),
+                        const SizedBox(width: 8),
                         Text(
                           'Permanent Account Deletion',
                           style: TextStyle(
-                            color: ShiromedaColors.error,
+                            color: context.palette.error,
                             fontWeight: FontWeight.w800,
                             fontSize: 15,
                           ),
@@ -113,12 +113,12 @@ class _DeleteAccountScreenState extends ConsumerState<DeleteAccountScreen> {
                       ],
                     ),
                     const SizedBox(height: 10),
-                    const Text(
+                    Text(
                       '• Your profile, saved wishlist, and active product listings will be permanently removed.\n'
                       '• You will lose access to your order history and transaction records.\n'
                       '• Any remaining wallet balance should be used or resolved with support before deletion.',
                       style: TextStyle(
-                        color: ShiromedaColors.error,
+                        color: context.palette.error,
                         fontSize: 13,
                         height: 1.45,
                       ),
@@ -127,8 +127,8 @@ class _DeleteAccountScreenState extends ConsumerState<DeleteAccountScreen> {
                       const SizedBox(height: 10),
                       Text(
                         'Current wallet balance: ${Formatters.etb(user.walletBalance)}',
-                        style: const TextStyle(
-                          color: ShiromedaColors.error,
+                        style: TextStyle(
+                          color: context.palette.error,
                           fontWeight: FontWeight.w700,
                         ),
                       ),
@@ -197,19 +197,20 @@ class _DeleteAccountScreenState extends ConsumerState<DeleteAccountScreen> {
                 Container(
                   padding: const EdgeInsets.all(12),
                   decoration: BoxDecoration(
-                    color: ShiromedaColors.errorSoft,
+                    color: context.palette.errorSoft,
                     borderRadius: BorderRadius.circular(12),
                   ),
                   child: Text(
                     auth.error!,
-                    style: const TextStyle(color: ShiromedaColors.error),
+                    style: TextStyle(color: context.palette.error),
                   ),
                 ),
               ],
               const SizedBox(height: 20),
               ElevatedButton(
                 style: ElevatedButton.styleFrom(
-                  backgroundColor: ShiromedaColors.error,
+                  backgroundColor: context.palette.error,
+                  foregroundColor: Colors.white,
                 ),
                 onPressed:
                     (auth.isBusy || !_understoodConsequences)

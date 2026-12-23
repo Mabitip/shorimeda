@@ -1,26 +1,14 @@
 import { NextRequest, NextResponse } from "next/server";
 import { dbQuery } from "@/lib/db/pool";
 import {
+  authenticateMarketplaceUser,
   type DbMarketplaceUserRow,
-  fetchUserWithStatsById,
-  getBearerTokenFromRequest,
   normalizeEthiopianPhone,
   serializeMarketplaceUser,
-  verifyUserToken,
 } from "@/lib/auth/user-token";
 
-async function authenticateUser(req: NextRequest) {
-  const token = getBearerTokenFromRequest(req);
-  if (!token) return null;
-  const payload = verifyUserToken(token, "user_access");
-  if (!payload) return null;
-  const user = await fetchUserWithStatsById(payload.sub);
-  if (!user || user.status === "suspended") return null;
-  return user;
-}
-
 export async function GET(req: NextRequest) {
-  const user = await authenticateUser(req);
+  const user = await authenticateMarketplaceUser(req);
   if (!user) {
     return NextResponse.json({ error: "Unauthorized." }, { status: 401 });
   }
@@ -28,7 +16,7 @@ export async function GET(req: NextRequest) {
 }
 
 export async function PATCH(req: NextRequest) {
-  const user = await authenticateUser(req);
+  const user = await authenticateMarketplaceUser(req);
   if (!user) {
     return NextResponse.json({ error: "Unauthorized." }, { status: 401 });
   }
@@ -42,7 +30,9 @@ export async function PATCH(req: NextRequest) {
   }
 
   const fullName = String(body.fullName ?? user.full_name).trim();
-  const phone = normalizeEthiopianPhone(String(body.phone ?? user.phone));
+  const rawPhone =
+    body.phone !== undefined ? String(body.phone).trim() : (user.phone ?? "");
+  const phone = rawPhone ? normalizeEthiopianPhone(rawPhone) : null;
   const location = String(body.location ?? user.location ?? "").trim();
   const username =
     body.username !== undefined

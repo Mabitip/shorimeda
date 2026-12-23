@@ -1570,6 +1570,56 @@ export async function handleDatabaseAdminRequest(params: {
       };
     }
 
+    if (id === "conversations" && !sub && method === "GET") {
+      const conds: string[] = [];
+      const vals: unknown[] = [];
+      if (search) {
+        vals.push(`%${search}%`);
+        conds.push(
+          `(b.full_name ILIKE $${vals.length} OR b.email ILIKE $${vals.length} OR v.full_name ILIKE $${vals.length} OR v.email ILIKE $${vals.length} OR COALESCE(p.title, '') ILIKE $${vals.length})`
+        );
+      }
+      const where = conds.length ? `WHERE ${conds.join(" AND ")}` : "";
+      const [countRes, listRes] = await Promise.all([
+        dbQuery<{ total: number }>(
+          `SELECT COUNT(*)::int AS total
+           FROM conversations c
+           JOIN users b ON b.id = c.buyer_id
+           JOIN users v ON v.id = c.vendor_id
+           LEFT JOIN products p ON p.id = c.product_id
+           ${where}`,
+          vals
+        ),
+        dbQuery(
+          `SELECT
+             c.id,
+             b.full_name AS "buyerName",
+             v.full_name AS "vendorName",
+             p.title AS "productTitle",
+             p.listing_type AS "listingType",
+             (SELECT COUNT(*)::int FROM messages m WHERE m.conversation_id = c.id AND m.deleted_at IS NULL) AS "messageCount",
+             EXISTS (
+               SELECT 1 FROM user_blocks ub
+               WHERE (ub.blocker_id = c.buyer_id AND ub.blocked_id = c.vendor_id)
+                  OR (ub.blocker_id = c.vendor_id AND ub.blocked_id = c.buyer_id)
+             ) AS "isBlocked",
+             c.last_message_at AS "lastMessageAt"
+           FROM conversations c
+           JOIN users b ON b.id = c.buyer_id
+           JOIN users v ON v.id = c.vendor_id
+           LEFT JOIN products p ON p.id = c.product_id
+           ${where}
+           ORDER BY c.last_message_at DESC
+           LIMIT $${vals.length + 1} OFFSET $${vals.length + 2}`,
+          [...vals, limit, offset]
+        ),
+      ]);
+      return {
+        status: 200,
+        data: paginate(listRes.rows, page, limit, countRes.rows[0]?.total ?? 0),
+      };
+    }
+
     if (id === "reports" && !sub && method === "GET") {
       const status = searchParams.get("status") || "";
       const conds: string[] = [];
@@ -1814,6 +1864,69 @@ export async function handleDatabaseAdminRequest(params: {
         ipAddress,
       });
       return { status: 200, data: processed };
+    }
+
+    if (id === "records" && method === "GET") {
+      const search = String(searchParams.get("search") || "").trim();
+      const cat = String(searchParams.get("category") || "").trim().toLowerCase();
+      const conds: string[] = [];
+      const vals: unknown[] = [];
+
+      if (cat && cat !== "all") {
+        vals.push(cat);
+        conds.push(`n.category = $${vals.length}`);
+      }
+      if (search) {
+        vals.push(`%${search}%`);
+        conds.push(
+          `(n.title ILIKE $${vals.length} OR n.body ILIKE $${vals.length} OR u.email ILIKE $${vals.length} OR u.full_name ILIKE $${vals.length})`
+        );
+      }
+
+      const where = conds.length > 0 ? `WHERE ${conds.join(" AND ")}` : "";
+      const [countRes, rowsRes] = await Promise.all([
+        dbQuery<{ total: number }>(
+          `SELECT COUNT(*)::int AS total
+           FROM user_notifications n
+           JOIN users u ON u.id = n.user_id
+           ${where}`,
+          vals
+        ),
+        dbQuery(
+          `SELECT
+             n.id,
+             n.user_id AS "userId",
+             u.full_name AS "userName",
+             u.email AS "userEmail",
+             n.type,
+             n.category,
+             n.priority,
+             n.title,
+             n.body,
+             n.is_read AS "isRead",
+             n.deep_link AS "deepLink",
+             n.created_at AS "createdAt",
+             COALESCE(
+               (SELECT dl.delivery_status
+                FROM notification_delivery_logs dl
+                WHERE dl.notification_id = n.id
+                ORDER BY dl.attempted_at DESC
+                LIMIT 1),
+               'in_app_only'
+             ) AS "pushDeliveryStatus"
+           FROM user_notifications n
+           JOIN users u ON u.id = n.user_id
+           ${where}
+           ORDER BY n.created_at DESC
+           LIMIT $${vals.length + 1} OFFSET $${vals.length + 2}`,
+          [...vals, limit, offset]
+        ),
+      ]);
+
+      return {
+        status: 200,
+        data: paginate(rowsRes.rows, page, limit, countRes.rows[0]?.total ?? 0),
+      };
     }
 
     if (!id && method === "GET") {

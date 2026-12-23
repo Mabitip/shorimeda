@@ -3,8 +3,8 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import '../../config/api_config.dart';
 import '../../core/localization/app_localizations.dart';
-import '../../core/theme/shiromeda_colors.dart';
 import '../../core/theme/shiromeda_palette.dart';
+import '../../models/banner_model.dart';
 import '../../models/category_model.dart';
 import '../../models/product_model.dart';
 import '../../providers/auth_provider.dart';
@@ -19,6 +19,7 @@ import '../../widgets/skeleton_loader.dart';
 import '../../widgets/state_views.dart';
 import '../../widgets/tibeb_mode_selector.dart';
 import '../../widgets/tibeb_pattern.dart';
+import '../shell/main_shell.dart';
 
 /// Discover & Categories screen matching the Shiromeda Discover UI mockup
 /// with occasion/regional pills, featured creators, all 10 categories, and curated grid.
@@ -72,9 +73,17 @@ class _DiscoverScreenState extends ConsumerState<DiscoverScreen> {
               // Clean White Categories Header
               SliverAppBar(
                 floating: true,
-                titleSpacing: 16,
+                automaticallyImplyLeading: false,
+                titleSpacing: 10,
                 title: Row(
                   children: [
+                    IconButton(
+                      tooltip: 'Menu',
+                      visualDensity: VisualDensity.compact,
+                      icon: const Icon(Icons.menu_rounded),
+                      onPressed: () => openShiromedaDrawer(context),
+                    ),
+                    const SizedBox(width: 2),
                     const ShiromedaLogo(size: 28, showWordmark: false),
                     const SizedBox(width: 10),
                     Column(
@@ -277,7 +286,7 @@ class _DiscoverScreenState extends ConsumerState<DiscoverScreen> {
               ),
             ),
 
-            // Featured Creators & Boutiques (from backend)
+            // Featured Creators & Boutiques (dynamically loaded from backend)
             if (discover.creators.isNotEmpty) ...[
               SliverToBoxAdapter(
                 child: Padding(
@@ -290,7 +299,7 @@ class _DiscoverScreenState extends ConsumerState<DiscoverScreen> {
                         style: Theme.of(context).textTheme.titleLarge,
                       ),
                       TextButton(
-                        onPressed: () => context.push('/search'),
+                        onPressed: () => _openAllCreatorsSheet(context),
                         child: const Text(
                           'See All',
                           style: TextStyle(color: ShiromedaColors.deepGreen),
@@ -302,7 +311,7 @@ class _DiscoverScreenState extends ConsumerState<DiscoverScreen> {
               ),
               SliverToBoxAdapter(
                 child: SizedBox(
-                  height: 158,
+                  height: 162,
                   child: ListView.separated(
                     padding: const EdgeInsets.symmetric(horizontal: 16),
                     scrollDirection: Axis.horizontal,
@@ -311,109 +320,114 @@ class _DiscoverScreenState extends ConsumerState<DiscoverScreen> {
                     itemBuilder: (context, index) {
                       final creator = discover.creators[index];
                       return Card(
-                        child: Container(
-                          width: 132,
-                          padding: const EdgeInsets.all(10),
-                          child: Column(
-                          children: [
-                            CircleAvatar(
-                              radius: 26,
-                              backgroundColor: ShiromedaColors.deepGreenSoft,
-                              backgroundImage:
-                                  shiromedaImageProvider(creator.avatarUrl),
-                              child: creator.avatarUrl == null ||
-                                      creator.avatarUrl!.isEmpty
-                                  ? Text(
-                                      creator.fullName.isNotEmpty
-                                          ? creator.fullName[0].toUpperCase()
-                                          : 'S',
-                                      style: const TextStyle(
-                                        fontWeight: FontWeight.w700,
-                                        color: ShiromedaColors.deepGreen,
-                                      ),
-                                    )
-                                  : null,
-                            ),
-                            const SizedBox(height: 8),
-                            Row(
-                              mainAxisAlignment: MainAxisAlignment.center,
+                        clipBehavior: Clip.antiAlias,
+                        child: InkWell(
+                          onTap: () => context.push(
+                            '/seller/${creator.id}',
+                            extra: creator.toProductSeller(),
+                          ),
+                          child: Container(
+                            width: 136,
+                            padding: const EdgeInsets.all(10),
+                            child: Column(
                               children: [
-                                Flexible(
-                                  child: Text(
-                                    creator.fullName,
-                                    maxLines: 1,
-                                    overflow: TextOverflow.ellipsis,
-                                    style: const TextStyle(
-                                      fontSize: 12.5,
-                                      fontWeight: FontWeight.w700,
+                                CircleAvatar(
+                                  radius: 26,
+                                  backgroundColor: palette.greenSoft,
+                                  backgroundImage:
+                                      shiromedaImageProvider(creator.avatarUrl),
+                                  child: creator.avatarUrl == null ||
+                                          creator.avatarUrl!.isEmpty
+                                      ? Text(
+                                          creator.fullName.isNotEmpty
+                                              ? creator.fullName[0].toUpperCase()
+                                              : 'S',
+                                          style: TextStyle(
+                                            fontWeight: FontWeight.w700,
+                                            color: palette.primaryGreen,
+                                          ),
+                                        )
+                                      : null,
+                                ),
+                                const SizedBox(height: 8),
+                                Row(
+                                  mainAxisAlignment: MainAxisAlignment.center,
+                                  children: [
+                                    Flexible(
+                                      child: Text(
+                                        creator.fullName,
+                                        maxLines: 1,
+                                        overflow: TextOverflow.ellipsis,
+                                        style: const TextStyle(
+                                          fontSize: 12.5,
+                                          fontWeight: FontWeight.w700,
+                                        ),
+                                      ),
+                                    ),
+                                    if (creator.isVerified) ...[
+                                      const SizedBox(width: 3),
+                                      const Icon(
+                                        Icons.verified_rounded,
+                                        size: 13,
+                                        color: ShiromedaColors.info,
+                                      ),
+                                    ],
+                                  ],
+                                ),
+                                const SizedBox(height: 2),
+                                Row(
+                                  mainAxisAlignment: MainAxisAlignment.center,
+                                  children: [
+                                    const Icon(
+                                      Icons.star_rounded,
+                                      size: 13,
+                                      color: ShiromedaColors.ethiopianGold,
+                                    ),
+                                    const SizedBox(width: 2),
+                                    Flexible(
+                                      child: Text(
+                                        creator.productCount > 0
+                                            ? '${creator.rating.toStringAsFixed(1)} · ${creator.productCount}'
+                                            : creator.rating.toStringAsFixed(1),
+                                        maxLines: 1,
+                                        overflow: TextOverflow.ellipsis,
+                                        style: TextStyle(
+                                          fontSize: 11.5,
+                                          color: palette.secondaryText,
+                                        ),
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                                const Spacer(),
+                                SizedBox(
+                                  width: double.infinity,
+                                  height: 28,
+                                  child: ElevatedButton(
+                                    style: ElevatedButton.styleFrom(
+                                      padding: EdgeInsets.zero,
+                                      minimumSize: const Size(0, 28),
+                                      backgroundColor: creator.isFollowing
+                                          ? palette.greenSoft
+                                          : palette.primaryAction,
+                                      foregroundColor: creator.isFollowing
+                                          ? palette.primaryGreen
+                                          : Colors.white,
+                                      shape: RoundedRectangleBorder(
+                                        borderRadius: BorderRadius.circular(8),
+                                      ),
+                                    ),
+                                    onPressed: () => _handleFollowCreator(creator),
+                                    child: Text(
+                                      creator.isFollowing ? 'Following' : 'Follow',
+                                      style: const TextStyle(fontSize: 11.5),
                                     ),
                                   ),
                                 ),
-                                if (creator.isVerified) ...[
-                                  const SizedBox(width: 3),
-                                  const Icon(
-                                    Icons.verified_rounded,
-                                    size: 13,
-                                    color: ShiromedaColors.info,
-                                  ),
-                                ],
                               ],
                             ),
-                            const SizedBox(height: 2),
-                            Row(
-                              mainAxisAlignment: MainAxisAlignment.center,
-                              children: [
-                                const Icon(
-                                  Icons.star_rounded,
-                                  size: 13,
-                                  color: ShiromedaColors.ethiopianGold,
-                                ),
-                                const SizedBox(width: 2),
-                                Text(
-                                  creator.rating.toStringAsFixed(1),
-                                  style: const TextStyle(
-                                    fontSize: 11.5,
-                                    color: ShiromedaColors.secondaryText,
-                                  ),
-                                ),
-                              ],
-                            ),
-                            const Spacer(),
-                            SizedBox(
-                              width: double.infinity,
-                              height: 28,
-                              child: ElevatedButton(
-                                style: ElevatedButton.styleFrom(
-                                  padding: EdgeInsets.zero,
-                                  minimumSize: const Size(0, 28),
-                                  backgroundColor: creator.isFollowing
-                                      ? ShiromedaColors.deepGreenSoft
-                                      : ShiromedaColors.deepGreen,
-                                  foregroundColor: creator.isFollowing
-                                      ? ShiromedaColors.deepGreen
-                                      : ShiromedaColors.white,
-                                  shape: RoundedRectangleBorder(
-                                    borderRadius: BorderRadius.circular(8),
-                                  ),
-                                ),
-                                onPressed: () {
-                                  if (!ref.read(authProvider).isAuthenticated) {
-                                    context.push('/login');
-                                    return;
-                                  }
-                                  ref
-                                      .read(discoverProvider.notifier)
-                                      .toggleFollowCreator(creator.id);
-                                },
-                                child: Text(
-                                  creator.isFollowing ? 'Following' : 'Follow',
-                                  style: const TextStyle(fontSize: 11.5),
-                                ),
-                              ),
-                            ),
-                          ],
+                          ),
                         ),
-                      ),
                       );
                     },
                   ),
@@ -656,6 +670,228 @@ class _DiscoverScreenState extends ConsumerState<DiscoverScreen> {
           ),
         ),
       ),
+    );
+  }
+
+  Future<void> _handleFollowCreator(CreatorSpotlight creator) async {
+    if (!ref.read(authProvider).isAuthenticated) {
+      context.push('/login');
+      return;
+    }
+    try {
+      await ref.read(discoverProvider.notifier).toggleFollowCreator(creator.id);
+    } catch (_) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Unable to update follow status right now.')),
+      );
+    }
+  }
+
+  Future<void> _openAllCreatorsSheet(BuildContext context) async {
+    final palette = context.palette;
+    final initial = ref.read(discoverProvider).creators;
+    var items = List<CreatorSpotlight>.from(initial);
+    var loading = true;
+    var search = '';
+
+    await showModalBottomSheet<void>(
+      context: context,
+      isScrollControlled: true,
+      showDragHandle: true,
+      builder: (ctx) {
+        return StatefulBuilder(
+          builder: (ctx, setModalState) {
+            if (loading) {
+              loading = false;
+              ref.read(discoverProvider.notifier).fetchAllCreators().then((all) {
+                if (ctx.mounted && all.isNotEmpty) {
+                  setModalState(() => items = all);
+                }
+              }).catchError((_) {});
+            }
+            final filtered = search.trim().isEmpty
+                ? items
+                : items.where((c) {
+                    final q = search.trim().toLowerCase();
+                    return c.fullName.toLowerCase().contains(q) ||
+                        (c.location?.toLowerCase().contains(q) ?? false) ||
+                        (c.username?.toLowerCase().contains(q) ?? false);
+                  }).toList();
+
+            return DraggableScrollableSheet(
+              expand: false,
+              initialChildSize: 0.72,
+              minChildSize: 0.45,
+              maxChildSize: 0.92,
+              builder: (_, scrollCtrl) => Column(
+                children: [
+                  Padding(
+                    padding: const EdgeInsets.fromLTRB(16, 4, 16, 10),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          AppStrings(ref.read(localeProvider)).featuredCreators,
+                          style: Theme.of(ctx).textTheme.titleLarge,
+                        ),
+                        const SizedBox(height: 10),
+                        TextField(
+                          decoration: const InputDecoration(
+                            hintText: 'Filter creators & boutiques...',
+                            prefixIcon: Icon(Icons.search_rounded),
+                            isDense: true,
+                          ),
+                          onChanged: (v) => setModalState(() => search = v),
+                        ),
+                      ],
+                    ),
+                  ),
+                  Expanded(
+                    child: filtered.isEmpty
+                        ? const Center(
+                            child: Text('No matching creators or boutiques.'),
+                          )
+                        : ListView.separated(
+                            controller: scrollCtrl,
+                            padding: const EdgeInsets.fromLTRB(16, 4, 16, 20),
+                            itemCount: filtered.length,
+                            separatorBuilder: (_, _) =>
+                                const SizedBox(height: 8),
+                            itemBuilder: (_, idx) {
+                              final creator = filtered[idx];
+                              return Card(
+                                child: ListTile(
+                                  onTap: () {
+                                    Navigator.pop(ctx);
+                                    context.push(
+                                      '/seller/${creator.id}',
+                                      extra: creator.toProductSeller(),
+                                    );
+                                  },
+                                  leading: CircleAvatar(
+                                    backgroundColor: palette.greenSoft,
+                                    backgroundImage: shiromedaImageProvider(
+                                      creator.avatarUrl,
+                                    ),
+                                    child: creator.avatarUrl == null ||
+                                            creator.avatarUrl!.isEmpty
+                                        ? Text(
+                                            creator.fullName.isNotEmpty
+                                                ? creator.fullName[0]
+                                                    .toUpperCase()
+                                                : 'S',
+                                            style: TextStyle(
+                                              fontWeight: FontWeight.w700,
+                                              color: palette.primaryGreen,
+                                            ),
+                                          )
+                                        : null,
+                                  ),
+                                  title: Row(
+                                    children: [
+                                      Flexible(
+                                        child: Text(
+                                          creator.fullName,
+                                          maxLines: 1,
+                                          overflow: TextOverflow.ellipsis,
+                                        ),
+                                      ),
+                                      if (creator.isVerified) ...[
+                                        const SizedBox(width: 4),
+                                        const Icon(
+                                          Icons.verified_rounded,
+                                          size: 14,
+                                          color: ShiromedaColors.info,
+                                        ),
+                                      ],
+                                    ],
+                                  ),
+                                  subtitle: Text(
+                                    [
+                                      '★ ${creator.rating.toStringAsFixed(1)}',
+                                      if (creator.productCount > 0)
+                                        '${creator.productCount} listings',
+                                      if (creator.location != null &&
+                                          creator.location!.isNotEmpty)
+                                        creator.location!,
+                                    ].join(' · '),
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
+                                  ),
+                                  trailing: SizedBox(
+                                    height: 32,
+                                    child: ElevatedButton(
+                                      style: ElevatedButton.styleFrom(
+                                        padding: const EdgeInsets.symmetric(
+                                          horizontal: 12,
+                                        ),
+                                        backgroundColor: creator.isFollowing
+                                            ? palette.greenSoft
+                                            : palette.primaryAction,
+                                        foregroundColor: creator.isFollowing
+                                            ? palette.primaryGreen
+                                            : Colors.white,
+                                      ),
+                                      onPressed: () async {
+                                        if (!ref
+                                            .read(authProvider)
+                                            .isAuthenticated) {
+                                          Navigator.pop(ctx);
+                                          context.push('/login');
+                                          return;
+                                        }
+                                        final next = !creator.isFollowing;
+                                        setModalState(() {
+                                          items = items
+                                              .map(
+                                                (c) => c.id == creator.id
+                                                    ? c.copyWith(
+                                                        isFollowing: next,
+                                                      )
+                                                    : c,
+                                              )
+                                              .toList();
+                                        });
+                                        try {
+                                          await ref
+                                              .read(discoverProvider.notifier)
+                                              .toggleFollowCreator(creator.id);
+                                        } catch (_) {
+                                          if (ctx.mounted) {
+                                            setModalState(() {
+                                              items = items
+                                                  .map(
+                                                    (c) => c.id == creator.id
+                                                        ? c.copyWith(
+                                                            isFollowing: !next,
+                                                          )
+                                                        : c,
+                                                  )
+                                                  .toList();
+                                            });
+                                          }
+                                        }
+                                      },
+                                      child: Text(
+                                        creator.isFollowing
+                                            ? 'Following'
+                                            : 'Follow',
+                                        style: const TextStyle(fontSize: 12),
+                                      ),
+                                    ),
+                                  ),
+                                ),
+                              );
+                            },
+                          ),
+                  ),
+                ],
+              ),
+            );
+          },
+        );
+      },
     );
   }
 

@@ -167,6 +167,51 @@ class NotificationsNotifier extends Notifier<NotificationsState> {
     } catch (_) {}
   }
 
+  /// Synchronizes newly arrived notifications after reconnect or resume
+  /// without wiping current scroll state or flickering the list.
+  Future<void> syncIncremental() async {
+    if (!ref.read(authProvider).isAuthenticated) return;
+    final repo = ref.read(notificationRepositoryProvider);
+    final latest = state.items.isNotEmpty
+        ? state.items
+            .map((e) => e.createdAt)
+            .whereType<DateTime>()
+            .fold<DateTime?>(null, (a, b) => a == null || b.isAfter(a) ? b : a)
+        : null;
+
+    if (latest == null) {
+      await Future.wait([loadInitial(), refreshUnreadCount()]);
+      return;
+    }
+
+    try {
+      final delta = await repo.fetchNotifications(
+        page: 1,
+        category: state.selectedTab.value,
+        search: state.searchQuery,
+        since: latest,
+      );
+      if (delta.page.items.isEmpty) {
+        if (delta.unreadCount != null) {
+          state = state.copyWith(totalUnreadCount: delta.unreadCount);
+        } else {
+          await refreshUnreadCount();
+        }
+        return;
+      }
+
+      final existingIds = state.items.map((e) => e.id).toSet();
+      final merged = [
+        ...delta.page.items.where((item) => !existingIds.contains(item.id)),
+        ...state.items,
+      ];
+      state = state.copyWith(
+        items: merged,
+        totalUnreadCount: delta.unreadCount ?? state.totalUnreadCount,
+      );
+    } catch (_) {}
+  }
+
   Future<void> clearRead() async {
     state = state.copyWith(
       items: state.items.where((n) => !n.isRead).toList(),
@@ -174,6 +219,17 @@ class NotificationsNotifier extends Notifier<NotificationsState> {
     try {
       await ref.read(notificationRepositoryProvider).clearReadNotifications();
     } catch (_) {}
+  }
+
+  Future<void> clearAllHistory() async {
+    final prev = state.items;
+    final prevUnread = state.totalUnreadCount;
+    state = state.copyWith(items: const [], totalUnreadCount: 0);
+    try {
+      await ref.read(notificationRepositoryProvider).clearAllNotifications();
+    } catch (_) {
+      state = state.copyWith(items: prev, totalUnreadCount: prevUnread);
+    }
   }
 
   Future<bool> deleteNotification(String id) async {
