@@ -17,6 +17,7 @@ import '../../providers/notifications_provider.dart';
 import '../../providers/wishlist_provider.dart';
 import '../../widgets/ad_banner_widget.dart';
 import '../../widgets/product_card.dart';
+import '../../widgets/select_location_sheet.dart';
 import '../../widgets/shiromeda_image.dart';
 import '../../widgets/shiromeda_logo.dart';
 import '../../widgets/skeleton_loader.dart';
@@ -709,52 +710,13 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
   }
 
   Future<void> _pickCity(BuildContext context, String current) async {
-    const cities = [
-      'Addis Ababa',
-      'Adama',
-      'Bahir Dar',
-      'Gondar',
-      'Hawassa',
-      'Mekelle',
-      'Dire Dawa',
-      'Jimma',
-    ];
-    final chosen = await showModalBottomSheet<String>(
-      context: context,
-      builder: (ctx) => SafeArea(
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            const Padding(
-              padding: EdgeInsets.all(16),
-              child: Text(
-                'Select Location',
-                style: TextStyle(fontSize: 17, fontWeight: FontWeight.w700),
-              ),
-            ),
-            ...cities.map(
-              (c) => ListTile(
-                leading: const Icon(
-                  Icons.location_on_outlined,
-                  color: ShiromedaColors.deepGreen,
-                ),
-                title: Text(c),
-                trailing: c == current
-                    ? const Icon(
-                        Icons.check_circle,
-                        color: ShiromedaColors.deepGreen,
-                      )
-                    : null,
-                onTap: () => Navigator.pop(ctx, c),
-              ),
-            ),
-          ],
-        ),
-      ),
+    final chosen = await showSelectLocationSheet(
+      context,
+      currentLocation: current,
     );
     if (chosen != null) {
       await ref.read(selectedCityProvider.notifier).setCity(chosen);
-      await ref.read(homeProvider.notifier).loadInitial();
+      await ref.read(homeProvider.notifier).loadInitial(forceRefresh: true);
     }
   }
 }

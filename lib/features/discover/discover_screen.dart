@@ -10,10 +10,12 @@ import '../../models/category_model.dart';
 import '../../models/product_model.dart';
 import '../../providers/auth_provider.dart';
 import '../../providers/discover_provider.dart';
+import '../../providers/home_provider.dart';
 import '../../providers/locale_provider.dart';
 import '../../providers/wishlist_provider.dart';
 import '../../widgets/ad_banner_widget.dart';
 import '../../widgets/product_card.dart';
+import '../../widgets/select_location_sheet.dart';
 import '../../widgets/shiromeda_image.dart';
 import '../../widgets/shiromeda_logo.dart';
 import '../../widgets/skeleton_loader.dart';
@@ -88,28 +90,58 @@ class _DiscoverScreenState extends ConsumerState<DiscoverScreen> {
                     const SizedBox(width: 2),
                     const ShiromedaLogo(size: 28, showWordmark: false),
                     const SizedBox(width: 10),
-                    Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text(
-                          strings.navDiscover,
-                          style: Theme.of(context).textTheme.titleLarge,
-                        ),
-                        Row(
-                          children: [
-                            Icon(
-                              Icons.location_on_outlined,
-                              size: 12,
-                              color: palette.secondaryText,
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            strings.navDiscover,
+                            style: Theme.of(context).textTheme.titleLarge,
+                          ),
+                          InkWell(
+                            borderRadius: BorderRadius.circular(6),
+                            onTap: () async {
+                              final chosen = await showSelectLocationSheet(
+                                context,
+                                currentLocation: city,
+                              );
+                              if (chosen != null) {
+                                await ref
+                                    .read(selectedCityProvider.notifier)
+                                    .setCity(chosen);
+                                await ref
+                                    .read(homeProvider.notifier)
+                                    .loadInitial(forceRefresh: true);
+                              }
+                            },
+                            child: Row(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                Icon(
+                                  Icons.location_on_outlined,
+                                  size: 12,
+                                  color: palette.secondaryText,
+                                ),
+                                const SizedBox(width: 3),
+                                Flexible(
+                                  child: Text(
+                                    city,
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
+                                    style:
+                                        Theme.of(context).textTheme.bodySmall,
+                                  ),
+                                ),
+                                Icon(
+                                  Icons.keyboard_arrow_down_rounded,
+                                  size: 14,
+                                  color: palette.secondaryText,
+                                ),
+                              ],
                             ),
-                            const SizedBox(width: 3),
-                            Text(
-                              city,
-                              style: Theme.of(context).textTheme.bodySmall,
-                            ),
-                          ],
-                        ),
-                      ],
+                          ),
+                        ],
+                      ),
                     ),
                   ],
                 ),

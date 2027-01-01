@@ -1,6 +1,5 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:geolocator/geolocator.dart';
 import '../../../core/theme/shiromeda_palette.dart';
 import '../../../providers/core_providers.dart';
 import '../models/product_location_model.dart';
@@ -46,6 +45,11 @@ class _ProductLocationScreenState extends ConsumerState<ProductLocationScreen> {
       _exposeExactCoordinates = init.exposeExactCoordinates;
     } else {
       _cityCtrl.text = 'Addis Ababa';
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) {
+          _detectCurrentLocation();
+        }
+      });
     }
   }
 
@@ -82,67 +86,26 @@ class _ProductLocationScreenState extends ConsumerState<ProductLocationScreen> {
       _gpsMessage = null;
     });
 
-    try {
-      final enabled = await Geolocator.isLocationServiceEnabled();
-      if (!enabled) {
-        setState(() {
-          _locatingGps = false;
-          _gpsMessage =
-              'Device location services are disabled. Please enable GPS or select manually.';
-        });
-        return;
-      }
+    final result =
+        await ref.read(locationDetectionServiceProvider).detectCurrentPlace();
+    if (!mounted) return;
 
-      var permission = await Geolocator.checkPermission();
-      if (permission == LocationPermission.denied) {
-        permission = await Geolocator.requestPermission();
-      }
-      if (permission == LocationPermission.denied ||
-          permission == LocationPermission.deniedForever) {
-        setState(() {
-          _locatingGps = false;
-          _gpsMessage =
-              'Location permission denied. You can still select your Ethiopian region and city manually.';
-        });
-        return;
-      }
-
-      final pos = await Geolocator.getCurrentPosition(
-        locationSettings: const LocationSettings(
-          accuracy: LocationAccuracy.medium,
-          timeLimit: Duration(seconds: 12),
-        ),
-      );
-
-      final resolved = await ref.read(productRepositoryProvider).reverseGeocode(
-            latitude: pos.latitude,
-            longitude: pos.longitude,
-          );
-
-      if (!mounted) return;
-      setState(() {
-        _lat = pos.latitude;
-        _lng = pos.longitude;
-        if (resolved != null) {
-          _selectedRegion = resolved.region;
-          _cityCtrl.text = resolved.city;
-          _subCityCtrl.text = resolved.subCity ?? '';
-          _gpsMessage =
-              'Detected: ${resolved.publicDisplay}. Exact GPS coordinates remain private by default.';
-        } else {
-          _gpsMessage =
-              'GPS coordinates captured privately (${pos.latitude.toStringAsFixed(3)}, ${pos.longitude.toStringAsFixed(3)}). Confirm your region & city below.';
-        }
-        _locatingGps = false;
-      });
-    } catch (_) {
-      if (!mounted) return;
-      setState(() {
-        _locatingGps = false;
+    final resolved = result.location;
+    setState(() {
+      _locatingGps = false;
+      if (result.isSuccess && resolved != null) {
+        _lat = result.latitude ?? resolved.latitude;
+        _lng = result.longitude ?? resolved.longitude;
+        _selectedRegion = resolved.region;
+        _cityCtrl.text = resolved.city;
+        _subCityCtrl.text = resolved.subCity ?? '';
         _gpsMessage =
+            'Detected: ${resolved.publicDisplay}. Exact GPS coordinates remain private by default.';
+      } else {
+        _gpsMessage = result.message ??
             'Unable to obtain GPS fix. Please select your region and city manually.';
-      });
-    }
+      }
+    });
   }
 
   @override

@@ -3,6 +3,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import '../core/network/api_client.dart';
 import '../core/services/google_auth_service.dart';
 import '../core/services/image_compression_service.dart';
+import '../core/services/location_service.dart';
 import '../core/services/push_notification_service.dart';
 import '../core/storage/local_cache_service.dart';
 import '../core/storage/secure_token_storage.dart';
@@ -80,6 +81,10 @@ final productRepositoryProvider = Provider<ProductRepository>((ref) {
     cacheService: ref.watch(localCacheServiceProvider),
     imageService: ref.watch(imageCompressionServiceProvider),
   );
+});
+
+final locationDetectionServiceProvider = Provider<LocationDetectionService>((ref) {
+  return LocationDetectionService(ref.watch(productRepositoryProvider));
 });
 
 final walletRepositoryProvider = Provider<WalletRepository>((ref) {
