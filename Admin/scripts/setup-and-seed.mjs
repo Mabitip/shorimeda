@@ -750,7 +750,7 @@ async function run() {
           supportPhone: "+251911000000",
         }),
         JSON.stringify({
-          requireProductApproval: true,
+          requireProductApproval: false,
           dailyFreePostLimit: 2,
           paidPostFeeEtb: 25,
           productExpirationDays: 30,

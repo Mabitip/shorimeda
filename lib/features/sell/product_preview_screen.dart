@@ -1,12 +1,13 @@
-import 'dart:io';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../core/theme/shiromeda_palette.dart';
 import '../../core/utils/formatters.dart';
+import '../../core/utils/local_media_helper.dart';
 import '../../models/category_model.dart';
 import '../../models/product_model.dart';
 import '../../providers/auth_provider.dart';
 import '../../providers/posting_provider.dart';
+import '../../widgets/shiromeda_image.dart';
 
 class ProductPreviewScreen extends ConsumerWidget {
   const ProductPreviewScreen({super.key, required this.draft});
@@ -45,14 +46,14 @@ class ProductPreviewScreen extends ConsumerWidget {
                       itemCount: totalImages,
                       itemBuilder: (_, i) {
                         if (i < draft.uploadedImageUrls.length) {
-                          return Image.network(
-                            draft.uploadedImageUrls[i],
+                          return ShiromedaImage(
+                            source: draft.uploadedImageUrls[i],
                             fit: BoxFit.cover,
                           );
                         }
                         final localIdx = i - draft.uploadedImageUrls.length;
-                        return Image.file(
-                          File(draft.localImagePaths[localIdx]),
+                        return LocalMediaHelper.imagePreview(
+                          draft.localImagePaths[localIdx],
                           fit: BoxFit.cover,
                         );
                       },

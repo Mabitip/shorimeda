@@ -6,6 +6,7 @@ import '../core/network/api_endpoints.dart';
 import '../core/services/image_compression_service.dart';
 import '../core/storage/local_cache_service.dart';
 import '../core/utils/json_helpers.dart';
+import '../core/utils/local_media_helper.dart';
 import '../models/paginated_response.dart';
 import '../models/wallet_model.dart';
 
@@ -130,13 +131,17 @@ class WalletRepository {
     );
   }
 
-  Future<File> _prepareReceiptFile(File input) async {
+  Future<MultipartFile> _prepareReceiptMultipart(File input) async {
     final lower = input.path.toLowerCase();
-    if (lower.endsWith('.pdf') || imageService == null) {
-      return input;
-    }
-    // Keep high detail resolution (1800px, quality 88) so OCR reads small Tx IDs cleanly.
-    return imageService!.compressImage(input, maxDimension: 1800, quality: 88);
+    final isPdf = lower.endsWith('.pdf');
+    return LocalMediaHelper.toMultipartFile(
+      input,
+      imageService: imageService,
+      isImage: !isPdf,
+      maxDimension: 1800,
+      quality: 88,
+      fallbackName: isPdf ? 'receipt.pdf' : 'receipt.jpg',
+    );
   }
 
   Future<WalletTopUpRequestModel> uploadTopUpReceipt({
@@ -146,8 +151,7 @@ class WalletRepository {
     required String idempotencyKey,
     void Function(int sent, int total)? onSendProgress,
   }) async {
-    final prepared = await _prepareReceiptFile(receiptFile);
-    final multipart = await MultipartFile.fromFile(prepared.path);
+    final multipart = await _prepareReceiptMultipart(receiptFile);
     final formData = FormData.fromMap({
       'paymentProvider': paymentProvider,
       'requestedAmount': requestedAmount,
@@ -169,8 +173,7 @@ class WalletRepository {
     required File receiptFile,
     void Function(int sent, int total)? onSendProgress,
   }) async {
-    final prepared = await _prepareReceiptFile(receiptFile);
-    final multipart = await MultipartFile.fromFile(prepared.path);
+    final multipart = await _prepareReceiptMultipart(receiptFile);
     final formData = FormData.fromMap({'receipt': multipart});
     await _api.post<Map<String, dynamic>>(
       ApiEndpoints.topUpRequestReceipt(requestId),

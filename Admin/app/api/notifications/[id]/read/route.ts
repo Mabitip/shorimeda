@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
-import { dbQuery, isDatabaseConfigured } from "@/lib/db/pool";
+import { isDatabaseConfigured } from "@/lib/db/pool";
 import { requireMarketplaceUser } from "@/lib/chat/chat-helpers";
+import { markNotificationOpened } from "@/lib/notifications/notification-service";
 
 async function handleMarkRead(
   req: NextRequest,
@@ -15,12 +16,7 @@ async function handleMarkRead(
   }
 
   const { id } = await context.params;
-  await dbQuery(
-    `UPDATE user_notifications
-     SET is_read = TRUE, read_at = COALESCE(read_at, NOW())
-     WHERE id = $1 AND user_id = $2`,
-    [id, user.id]
-  );
+  await markNotificationOpened(id, user.id);
   return NextResponse.json({ data: { id, isRead: true } });
 }
 

@@ -80,6 +80,30 @@ async function run() {
 
       CREATE INDEX IF NOT EXISTS idx_ad_analytics_event_ad
       ON advertisement_analytics (advertisement_id, event_type);
+
+      CREATE INDEX IF NOT EXISTS idx_user_notifications_user_created
+      ON user_notifications (user_id, is_read, created_at DESC);
+
+      CREATE INDEX IF NOT EXISTS idx_user_notifications_category
+      ON user_notifications (user_id, category, created_at DESC);
+
+      CREATE INDEX IF NOT EXISTS idx_conversations_buyer_last
+      ON conversations (buyer_id, last_message_at DESC);
+
+      CREATE INDEX IF NOT EXISTS idx_conversations_vendor_last
+      ON conversations (vendor_id, last_message_at DESC);
+
+      CREATE INDEX IF NOT EXISTS idx_messages_conv_created
+      ON messages (conversation_id, created_at DESC);
+
+      CREATE INDEX IF NOT EXISTS idx_messages_conv_updated
+      ON messages (conversation_id, GREATEST(created_at, updated_at) ASC);
+
+      CREATE INDEX IF NOT EXISTS idx_topup_requests_user_status
+      ON wallet_topup_requests (user_id, verification_status, created_at DESC);
+
+      CREATE INDEX IF NOT EXISTS idx_products_id_active
+      ON products (id, status);
     `);
 
     if (hasTrgm) {

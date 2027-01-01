@@ -5,8 +5,11 @@ import '../../../core/localization/app_localizations.dart';
 import '../../../core/theme/shiromeda_palette.dart';
 import '../../../core/utils/formatters.dart';
 import '../../../models/posting_allowance_model.dart';
+import '../../../models/product_model.dart';
+import '../../../providers/home_provider.dart';
 import '../../../providers/locale_provider.dart';
 import '../../../providers/posting_provider.dart';
+import '../../../providers/profile_provider.dart';
 import '../../sell/product_preview_screen.dart';
 import '../models/product_location_model.dart';
 import '../widgets/product_form.dart';
@@ -155,13 +158,23 @@ class _CreateProductScreenState extends ConsumerState<CreateProductScreen> {
 
     if (!mounted) return;
     if (created != null) {
+      ref.invalidate(myProductsProvider);
+      ref.invalidate(homeProvider);
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
+        SnackBar(
           backgroundColor: ShiromedaColors.deepGreen,
-          content: Text('Product published successfully!'),
+          content: Text(
+            created.status == ProductStatus.draft
+                ? 'Product saved as draft.'
+                : 'Product published! Your listing is now live.',
+          ),
         ),
       );
-      context.go('/product/${created.id}');
+      final router = GoRouter.of(context);
+      router.go('/home');
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        router.push('/product/${created.id}', extra: created);
+      });
     } else if (ref.read(postingProvider).insufficientWalletBalance) {
       await _showInsufficientBalanceDialog(allowance);
     }

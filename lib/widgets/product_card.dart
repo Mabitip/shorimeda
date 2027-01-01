@@ -39,9 +39,9 @@ class ProductCard extends StatelessWidget {
               ? null
               : [
                   BoxShadow(
-                    color: ShiromedaColors.deepGreen.withValues(alpha: 0.06),
-                    blurRadius: 12,
-                    offset: const Offset(0, 4),
+                    color: ShiromedaColors.deepGreen.withValues(alpha: 0.05),
+                    blurRadius: 6,
+                    offset: const Offset(0, 2),
                   ),
                 ],
         ),
@@ -63,7 +63,7 @@ class ProductCard extends StatelessWidget {
                         ShiromedaImage(
                           source: imageUrl,
                           fit: BoxFit.cover,
-                          memCacheWidth: 480,
+                          memCacheWidth: 360,
                         )
                       else
                         Container(
@@ -155,13 +155,6 @@ class ProductCard extends StatelessWidget {
                                   : ShiromedaColors.white.withValues(alpha: 0.5),
                               width: 0.9,
                             ),
-                            boxShadow: [
-                              BoxShadow(
-                                color: Colors.black.withValues(alpha: 0.16),
-                                blurRadius: 4,
-                                offset: const Offset(0, 2),
-                              ),
-                            ],
                           ),
                           child: Row(
                             mainAxisSize: MainAxisSize.min,

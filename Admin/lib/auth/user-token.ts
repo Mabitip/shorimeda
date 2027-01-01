@@ -20,6 +20,7 @@ export interface DbMarketplaceUserRow {
   password_hash: string | null;
   avatar_url: string | null;
   location: string | null;
+  bio?: string | null;
   status: string;
   is_verified: boolean;
   email_verified?: boolean;
@@ -159,6 +160,7 @@ export function serializeMarketplaceUser(row: DbMarketplaceUserRow) {
     phone: row.phone ?? "",
     avatarUrl: row.avatar_url,
     location: row.location ?? "Addis Ababa, Ethiopia",
+    bio: row.bio ?? null,
     isVerified: row.is_verified,
     emailVerified: Boolean(row.email_verified ?? row.is_verified),
     phoneVerified: Boolean(row.phone_verified ?? (hasPhone && row.is_verified)),
@@ -175,7 +177,7 @@ export async function fetchUserWithStatsById(userId: string) {
   const res = await dbQuery<DbMarketplaceUserRow>(
     `SELECT
        u.id, u.full_name, u.username, u.email, u.phone, u.password_hash,
-       u.avatar_url, u.location, u.status, u.is_verified,
+       u.avatar_url, u.location, u.bio, u.status, u.is_verified,
        COALESCE(u.email_verified, u.is_verified) AS email_verified,
        COALESCE(u.phone_verified, FALSE) AS phone_verified,
        COALESCE(u.auth_provider, 'local') AS auth_provider,

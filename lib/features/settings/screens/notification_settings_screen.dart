@@ -137,10 +137,26 @@ class NotificationSettingsScreen extends ConsumerWidget {
               SettingsSwitchTile(
                 icon: Icons.notifications_active_outlined,
                 title: 'Push Notifications',
-                subtitle: 'Deliver alerts to this device',
+                subtitle: 'Deliver alerts to this device and lock screen',
                 value: s.pushNotifications,
                 onChanged: (v) =>
                     notifier.update(s.copyWith(pushNotifications: v)),
+              ),
+              SettingsSwitchTile(
+                icon: Icons.mark_chat_unread_outlined,
+                title: 'In-App Notifications',
+                subtitle: 'Show live alerts inside Notification Center',
+                value: s.inAppNotifications,
+                onChanged: (v) =>
+                    notifier.update(s.copyWith(inAppNotifications: v)),
+              ),
+              SettingsSwitchTile(
+                icon: Icons.email_outlined,
+                title: 'Email Notifications',
+                subtitle: 'Receive important order, wallet & message emails',
+                value: s.emailNotifications,
+                onChanged: (v) =>
+                    notifier.update(s.copyWith(emailNotifications: v)),
               ),
               SettingsSwitchTile(
                 icon: Icons.local_offer_outlined,

@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:io';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../config/app_router.dart';
@@ -152,6 +153,52 @@ class AuthNotifier extends Notifier<AuthState> {
       return;
     }
 
+    // Fast cold-start path: restore cached user profile immediately (<10ms)
+    // so the user lands on Home right away, then revalidate silently in background.
+    final cachedUser = repo.getCachedUser();
+    if (cachedUser != null) {
+      state = state.copyWith(
+        status: AuthStatus.authenticated,
+        user: cachedUser,
+        isOfflineProfile: false,
+        profileLastUpdated: repo.getCachedUserUpdatedAt(),
+        clearError: true,
+      );
+      _initPushNotifications();
+      unawaited(_revalidateSessionInBackground());
+      return;
+    }
+
+    await _revalidateSessionBlocking();
+  }
+
+  Future<void> _revalidateSessionInBackground() async {
+    final repo = ref.read(authRepositoryProvider);
+    try {
+      final user = await repo.fetchCurrentUser();
+      state = state.copyWith(
+        status: AuthStatus.authenticated,
+        user: user,
+        isOfflineProfile: false,
+        profileLastUpdated: DateTime.now(),
+        clearError: true,
+      );
+    } on ApiException catch (e) {
+      if (e.kind == ApiErrorKind.unauthorized) {
+        await repo.clearLocalSession();
+        state = state.copyWith(
+          status: AuthStatus.sessionExpired,
+          clearUser: true,
+          error: 'Your session expired. Please sign in again.',
+        );
+      } else if (e.isNetworkIssue) {
+        state = state.copyWith(isOfflineProfile: true);
+      }
+    } catch (_) {}
+  }
+
+  Future<void> _revalidateSessionBlocking() async {
+    final repo = ref.read(authRepositoryProvider);
     try {
       final user = await repo.fetchCurrentUser();
       state = state.copyWith(
@@ -171,22 +218,10 @@ class AuthNotifier extends Notifier<AuthState> {
           error: 'Your session expired. Please sign in again.',
         );
       } else if (e.isNetworkIssue) {
-        // Offline resilience: show non-sensitive cached profile if available.
-        final cachedUser = repo.getCachedUser();
-        if (cachedUser != null) {
-          state = state.copyWith(
-            status: AuthStatus.authenticated,
-            user: cachedUser,
-            isOfflineProfile: true,
-            profileLastUpdated: repo.getCachedUserUpdatedAt(),
-            clearError: true,
-          );
-        } else {
-          state = state.copyWith(
-            status: AuthStatus.unauthenticated,
-            error: e.message,
-          );
-        }
+        state = state.copyWith(
+          status: AuthStatus.unauthenticated,
+          error: e.message,
+        );
       } else {
         state = state.copyWith(
           status: AuthStatus.unauthenticated,

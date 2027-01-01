@@ -6,6 +6,7 @@ import '../core/services/image_compression_service.dart';
 import '../core/storage/local_cache_service.dart';
 import '../core/storage/secure_token_storage.dart';
 import '../core/utils/json_helpers.dart';
+import '../core/utils/local_media_helper.dart';
 import '../models/auth_response.dart';
 import '../models/user_model.dart';
 
@@ -103,17 +104,18 @@ class AuthRepository {
     Options? options;
 
     if (profileImage != null) {
-      final compressed = await _imageService.compressImage(
-        profileImage,
-        maxDimension: 900,
-        quality: 80,
-      );
       payload = FormData.fromMap({
         'fullName': fullName.trim(),
         'phone': phone.trim(),
         'email': email.trim(),
         'password': password,
-        'profileImage': await MultipartFile.fromFile(compressed.path),
+        'profileImage': await LocalMediaHelper.toMultipartFile(
+          profileImage,
+          imageService: _imageService,
+          maxDimension: 900,
+          quality: 80,
+          fallbackName: 'avatar.jpg',
+        ),
       });
       options = Options(contentType: 'multipart/form-data');
     } else {
@@ -272,11 +274,6 @@ class AuthRepository {
   }) async {
     Response<Map<String, dynamic>> res;
     if (profileImage != null) {
-      final compressed = await _imageService.compressImage(
-        profileImage,
-        maxDimension: 900,
-        quality: 80,
-      );
       final formData = FormData.fromMap({
         'fullName': fullName.trim(),
         'phone': phone.trim(),
@@ -284,7 +281,13 @@ class AuthRepository {
         if (email != null && email.trim().isNotEmpty) 'email': email.trim(),
         if (username != null && username.isNotEmpty) 'username': username.trim(),
         if (bio != null) 'bio': bio.trim(),
-        'profileImage': await MultipartFile.fromFile(compressed.path),
+        'profileImage': await LocalMediaHelper.toMultipartFile(
+          profileImage,
+          imageService: _imageService,
+          maxDimension: 900,
+          quality: 80,
+          fallbackName: 'avatar.jpg',
+        ),
       });
       res = await _api.post<Map<String, dynamic>>(
         ApiEndpoints.updateProfile,

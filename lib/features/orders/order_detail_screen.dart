@@ -1,4 +1,3 @@
-import 'package:cached_network_image/cached_network_image.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
@@ -7,6 +6,7 @@ import '../../core/theme/shiromeda_palette.dart';
 import '../../core/utils/formatters.dart';
 import '../../models/order_model.dart';
 import '../../providers/core_providers.dart';
+import '../../widgets/shiromeda_image.dart';
 import '../../widgets/state_views.dart';
 
 class OrderDetailScreen extends ConsumerStatefulWidget {
@@ -100,10 +100,12 @@ class _OrderDetailScreenState extends ConsumerState<OrderDetailScreen> {
                   child: SizedBox(
                     width: 56,
                     height: 56,
-                    child: order.productImage != null
-                        ? CachedNetworkImage(
-                            imageUrl: order.productImage!,
+                    child: order.productImage != null &&
+                            order.productImage!.isNotEmpty
+                        ? ShiromedaImage(
+                            source: order.productImage,
                             fit: BoxFit.cover,
+                            memCacheWidth: 160,
                           )
                         : Container(
                             color: context.palette.inputBackground,

@@ -25,6 +25,7 @@ class LocalCacheService {
   static const _recentlyViewedKey = 'shiromeda_recently_viewed_v1';
   static const _settingsCacheKey = 'shiromeda_user_settings_v1';
   static const _guestPrefsKey = 'shiromeda_guest_prefs_v1';
+  static const _notifPermissionPromptedKey = 'shiromeda_notif_perm_prompted_v1';
 
   String? getLanguageCode() => _prefs.getString(_languageKey);
   Future<void> setLanguageCode(String code) =>
@@ -89,7 +90,17 @@ class LocalCacheService {
 
   Future<void> clearProductDraft() => _prefs.remove(_productDraftKey);
 
-  Map<String, dynamic>? getCachedHomeFeed({String mode = 'all'}) {
+  Map<String, dynamic>? getCachedHomeFeed({
+    String mode = 'all',
+    Duration maxAge = const Duration(hours: 24),
+  }) {
+    final tsIso = _prefs.getString('${_homeCacheKey}_${mode}_at');
+    if (tsIso != null) {
+      final ts = DateTime.tryParse(tsIso);
+      if (ts != null && DateTime.now().difference(ts) > maxAge) {
+        return null;
+      }
+    }
     final raw = _prefs.getString('${_homeCacheKey}_$mode') ??
         _prefs.getString(_homeCacheKey);
     if (raw == null || raw.isEmpty) return null;
@@ -101,11 +112,38 @@ class LocalCacheService {
     }
   }
 
+  bool isHomeFeedFresh({
+    String mode = 'all',
+    Duration maxAge = const Duration(seconds: 45),
+  }) {
+    final tsIso = _prefs.getString('${_homeCacheKey}_${mode}_at');
+    if (tsIso == null) return false;
+    final ts = DateTime.tryParse(tsIso);
+    if (ts == null) return false;
+    return DateTime.now().difference(ts) <= maxAge;
+  }
+
   Future<void> cacheHomeFeed(
     Map<String, dynamic> payload, {
     String mode = 'all',
-  }) =>
-      _prefs.setString('${_homeCacheKey}_$mode', jsonEncode(payload));
+  }) async {
+    await Future.wait([
+      _prefs.setString('${_homeCacheKey}_$mode', jsonEncode(payload)),
+      _prefs.setString(
+        '${_homeCacheKey}_${mode}_at',
+        DateTime.now().toIso8601String(),
+      ),
+    ]);
+  }
+
+  Future<void> clearHomeCaches() async {
+    await Future.wait([
+      for (final mode in ['all', 'rent', 'buy']) ...[
+        _prefs.remove('${_homeCacheKey}_$mode'),
+        _prefs.remove('${_homeCacheKey}_${mode}_at'),
+      ],
+    ]);
+  }
 
   // Non-sensitive profile snapshot for offline resilience
   Map<String, dynamic>? getCachedUser() {
@@ -246,7 +284,16 @@ class LocalCacheService {
     return _prefs.setString(key, jsonEncode(items));
   }
 
-  List<Map<String, dynamic>>? getCachedCategories() {
+  List<Map<String, dynamic>>? getCachedCategories({
+    Duration maxAge = const Duration(hours: 24),
+  }) {
+    final tsIso = _prefs.getString('shiromeda_categories_v1_at');
+    if (tsIso != null) {
+      final ts = DateTime.tryParse(tsIso);
+      if (ts != null && DateTime.now().difference(ts) > maxAge) {
+        return null;
+      }
+    }
     final raw = _prefs.getString('shiromeda_categories_v1');
     if (raw == null || raw.isEmpty) return null;
     try {
@@ -259,8 +306,15 @@ class LocalCacheService {
     }
   }
 
-  Future<void> cacheCategories(List<dynamic> items) =>
-      _prefs.setString('shiromeda_categories_v1', jsonEncode(items));
+  Future<void> cacheCategories(List<dynamic> items) async {
+    await Future.wait([
+      _prefs.setString('shiromeda_categories_v1', jsonEncode(items)),
+      _prefs.setString(
+        'shiromeda_categories_v1_at',
+        DateTime.now().toIso8601String(),
+      ),
+    ]);
+  }
 
   List<Map<String, dynamic>>? getCachedFeaturedCreators() {
     final raw = _prefs.getString('shiromeda_featured_creators_v1');
@@ -291,6 +345,12 @@ class LocalCacheService {
 
   Future<void> cacheAds(String key, Map<String, dynamic> payload) =>
       _prefs.setString('shiromeda_ads_$key', jsonEncode(payload));
+
+  bool getNotificationPermissionPrompted() =>
+      _prefs.getBool(_notifPermissionPromptedKey) ?? false;
+
+  Future<void> setNotificationPermissionPrompted(bool prompted) =>
+      _prefs.setBool(_notifPermissionPromptedKey, prompted);
 
   Future<void> clearSessionCaches() async {
     await Future.wait([

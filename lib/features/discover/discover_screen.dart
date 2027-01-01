@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart' show ScrollCacheExtent;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import '../../config/api_config.dart';
@@ -58,7 +59,7 @@ class _DiscoverScreenState extends ConsumerState<DiscoverScreen> {
     final lang = ref.watch(localeProvider);
     final strings = AppStrings(lang);
     final city = ref.watch(selectedCityProvider);
-    final wishlist = ref.watch(wishlistProvider);
+    final savedIds = ref.watch(wishlistProvider.select((s) => s.savedIds));
     final palette = context.palette;
 
     return Scaffold(
@@ -69,6 +70,7 @@ class _DiscoverScreenState extends ConsumerState<DiscoverScreen> {
           onRefresh: () => ref.read(discoverProvider.notifier).loadInitial(),
           child: CustomScrollView(
             controller: _scrollController,
+            scrollCacheExtent: const ScrollCacheExtent.pixels(560),
             slivers: [
               // Clean White Categories Header
               SliverAppBar(
@@ -649,7 +651,7 @@ class _DiscoverScreenState extends ConsumerState<DiscoverScreen> {
                       final product = discover.products[index];
                       return ProductCard(
                         product: product,
-                        isWishlisted: wishlist.savedIds.contains(product.id) ||
+                        isWishlisted: savedIds.contains(product.id) ||
                             product.isWishlisted,
                         onTap: () => context.push('/product/${product.id}'),
                         onWishlistTap: () {

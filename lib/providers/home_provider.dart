@@ -69,7 +69,8 @@ class HomeNotifier extends Notifier<HomeState> {
   Future<void> setMode(ListingType mode) async {
     if (state.selectedMode == mode) return;
     final repo = ref.read(productRepositoryProvider);
-    final cached = repo.getCachedHomeFeed(listingType: mode);
+    final city = ref.read(selectedCityProvider);
+    final cached = repo.getCachedHomeFeed(listingType: mode, location: city);
     state = state.copyWith(
       selectedMode: mode,
       feed: cached ?? state.feed,
@@ -83,12 +84,19 @@ class HomeNotifier extends Notifier<HomeState> {
     await loadInitial();
   }
 
-  Future<void> loadInitial() async {
+  Future<void> loadInitial({bool forceRefresh = false}) async {
     final repo = ref.read(productRepositoryProvider);
     final city = ref.read(selectedCityProvider);
     final mode = state.selectedMode;
 
-    final cached = repo.getCachedHomeFeed(listingType: mode);
+    if (!forceRefresh &&
+        state.feed != null &&
+        state.allProducts.isNotEmpty &&
+        repo.isHomeFeedFresh(mode, location: city)) {
+      return;
+    }
+
+    final cached = repo.getCachedHomeFeed(listingType: mode, location: city);
     if (cached != null) {
       state = state.copyWith(
         feed: cached,
@@ -104,7 +112,11 @@ class HomeNotifier extends Notifier<HomeState> {
 
     try {
       // Single consolidated Home API request (avoids duplicate parallel products?page=1 call)
-      final feed = await repo.fetchHomeFeed(location: city, listingType: mode);
+      final feed = await repo.fetchHomeFeed(
+        location: city,
+        listingType: mode,
+        forceRefresh: forceRefresh,
+      );
       final initialProducts = feed.recentProducts.isNotEmpty
           ? feed.recentProducts
           : (await repo.fetchProducts(

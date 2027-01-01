@@ -1,5 +1,6 @@
 import 'dart:io';
 import 'package:dio/dio.dart';
+import 'package:flutter/foundation.dart';
 import '../config/api_config.dart';
 import '../core/data/sample_catalog_data.dart';
 import '../core/network/api_client.dart';
@@ -8,6 +9,7 @@ import '../core/network/api_exception.dart';
 import '../core/services/image_compression_service.dart';
 import '../core/storage/local_cache_service.dart';
 import '../core/utils/json_helpers.dart';
+import '../core/utils/local_media_helper.dart';
 import '../features/products/models/product_location_model.dart';
 import '../features/products/models/product_stats_model.dart';
 import '../models/banner_model.dart';
@@ -126,6 +128,28 @@ class ProductQuery {
   }
 }
 
+class _TimedCacheEntry<T> {
+  const _TimedCacheEntry(this.value, this.cachedAt);
+  final T value;
+  final DateTime cachedAt;
+
+  bool isValid(Duration ttl) => DateTime.now().difference(cachedAt) <= ttl;
+}
+
+HomeFeedData _parseHomeFeedInIsolate(Map<String, dynamic> payload) =>
+    HomeFeedData.fromJson(payload);
+
+PaginatedResponse<ProductModel> _parseProductsPageInIsolate(
+  Map<String, dynamic> args,
+) {
+  return PaginatedResponse<ProductModel>.fromJson(
+    args['raw'],
+    ProductModel.fromJson,
+    requestedPage: args['page'] as int,
+    requestedLimit: args['limit'] as int,
+  );
+}
+
 class ProductRepository {
   ProductRepository({
     required ApiClient apiClient,
@@ -138,11 +162,34 @@ class ProductRepository {
   final LocalCacheService _cache;
   final ImageCompressionService _imageService;
 
+  final Map<String, _TimedCacheEntry<HomeFeedData>> _homeMemoryCache = {};
+  final Map<String, _TimedCacheEntry<ProductModel>> _productMemoryCache = {};
+  final Map<String, _TimedCacheEntry<PaginatedResponse<ProductModel>>>
+      _listMemoryCache = {};
+  _TimedCacheEntry<List<CategoryModel>>? _categoriesMemoryCache;
+
+  void invalidateProductCaches() {
+    _homeMemoryCache.clear();
+    _productMemoryCache.clear();
+    _listMemoryCache.clear();
+    _cache.clearHomeCaches();
+  }
+
   Future<HomeFeedData> fetchHomeFeed({
     String? location,
     ListingType? listingType,
+    bool forceRefresh = false,
   }) async {
     final modeKey = listingType?.value ?? 'all';
+    final cacheKey = '$modeKey|${location ?? ''}';
+
+    if (!forceRefresh) {
+      final mem = _homeMemoryCache[cacheKey];
+      if (mem != null && mem.isValid(const Duration(seconds: 45))) {
+        return mem.value;
+      }
+    }
+
     try {
       final res = await _api.get<Map<String, dynamic>>(
         ApiEndpoints.homeFeed,
@@ -152,9 +199,15 @@ class ProductRepository {
         },
       );
       final payload = res.data ?? const {};
+      final parsed = !kIsWeb && payload.length > 2
+          ? await compute(_parseHomeFeedInIsolate, payload)
+          : HomeFeedData.fromJson(payload);
+      _homeMemoryCache[cacheKey] = _TimedCacheEntry(parsed, DateTime.now());
       await _cache.cacheHomeFeed(payload, mode: modeKey);
-      return HomeFeedData.fromJson(payload);
+      return parsed;
     } on ApiException {
+      final mem = _homeMemoryCache[cacheKey];
+      if (mem != null) return mem.value;
       final cached = _cache.getCachedHomeFeed(mode: modeKey);
       if (cached != null) {
         return HomeFeedData.fromJson(cached);
@@ -166,13 +219,37 @@ class ProductRepository {
     }
   }
 
-  HomeFeedData? getCachedHomeFeed({ListingType? listingType}) {
-    final cached = _cache.getCachedHomeFeed(mode: listingType?.value ?? 'all');
+  HomeFeedData? getCachedHomeFeed({
+    ListingType? listingType,
+    String? location,
+  }) {
+    final modeKey = listingType?.value ?? 'all';
+    final cacheKey = '$modeKey|${location ?? ''}';
+    final mem = _homeMemoryCache[cacheKey];
+    if (mem != null) return mem.value;
+    final cached = _cache.getCachedHomeFeed(mode: modeKey);
     if (cached == null) return null;
-    return HomeFeedData.fromJson(cached);
+    final parsed = HomeFeedData.fromJson(cached);
+    // Hydrate memory map for instant switching, but stamp epoch 0 so cold-start
+    // disk cache still triggers a background network refresh.
+    _homeMemoryCache[cacheKey] =
+        _TimedCacheEntry(parsed, DateTime.fromMillisecondsSinceEpoch(0));
+    return parsed;
   }
 
-  Future<List<CategoryModel>> fetchCategories() async {
+  bool isHomeFeedFresh(ListingType? listingType, {String? location}) {
+    final modeKey = listingType?.value ?? 'all';
+    final cacheKey = '$modeKey|${location ?? ''}';
+    final mem = _homeMemoryCache[cacheKey];
+    return mem != null && mem.isValid(const Duration(seconds: 45));
+  }
+
+  Future<List<CategoryModel>> fetchCategories({bool forceRefresh = false}) async {
+    if (!forceRefresh &&
+        _categoriesMemoryCache != null &&
+        _categoriesMemoryCache!.isValid(const Duration(minutes: 5))) {
+      return _categoriesMemoryCache!.value;
+    }
     try {
       final res = await _api.get<dynamic>(ApiEndpoints.categories);
       final raw = res.data;
@@ -183,10 +260,12 @@ class ProductRepository {
               const [];
       if (list.isEmpty) return CategoryModel.canonicalCategories;
       await _cache.cacheCategories(list);
-      return list
+      final parsed = list
           .whereType<Map<String, dynamic>>()
           .map(CategoryModel.fromJson)
           .toList();
+      _categoriesMemoryCache = _TimedCacheEntry(parsed, DateTime.now());
+      return parsed;
     } on ApiException {
       final cached = _cache.getCachedCategories();
       if (cached != null && cached.isNotEmpty) {
@@ -279,20 +358,43 @@ class ProductRepository {
   Future<PaginatedResponse<ProductModel>> fetchProducts(
     ProductQuery query, {
     CancelToken? cancelToken,
+    bool forceRefresh = false,
   }) async {
+    final params = query.toQueryParams();
+    final cacheKey = params.entries.map((e) => '${e.key}=${e.value}').join('&');
+    if (!forceRefresh && query.page == 1) {
+      final mem = _listMemoryCache[cacheKey];
+      if (mem != null && mem.isValid(const Duration(seconds: 45))) {
+        return mem.value;
+      }
+    }
     try {
       final res = await _api.get<dynamic>(
         ApiEndpoints.products,
-        queryParameters: query.toQueryParams(),
+        queryParameters: params,
         cancelToken: cancelToken,
       );
-      return PaginatedResponse<ProductModel>.fromJson(
-        res.data,
-        ProductModel.fromJson,
-        requestedPage: query.page,
-        requestedLimit: query.limit,
-      );
+      final parsed = !kIsWeb && res.data is Map<String, dynamic>
+          ? await compute(_parseProductsPageInIsolate, {
+              'raw': res.data,
+              'page': query.page,
+              'limit': query.limit,
+            })
+          : PaginatedResponse<ProductModel>.fromJson(
+              res.data,
+              ProductModel.fromJson,
+              requestedPage: query.page,
+              requestedLimit: query.limit,
+            );
+      if (query.page == 1) {
+        _listMemoryCache[cacheKey] = _TimedCacheEntry(parsed, DateTime.now());
+      }
+      return parsed;
     } on ApiException catch (e) {
+      final mem = _listMemoryCache[cacheKey];
+      if (mem != null && e.kind != ApiErrorKind.cancelled) {
+        return mem.value;
+      }
       if (ApiConfig.allowSampleCatalog && e.kind != ApiErrorKind.cancelled) {
         final filtered = SampleCatalogData.filterProducts(query);
         return PaginatedResponse<ProductModel>(
@@ -307,7 +409,16 @@ class ProductRepository {
     }
   }
 
-  Future<ProductModel> fetchProductDetail(String id) async {
+  Future<ProductModel> fetchProductDetail(
+    String id, {
+    bool forceRefresh = false,
+  }) async {
+    if (!forceRefresh) {
+      final mem = _productMemoryCache[id];
+      if (mem != null && mem.isValid(const Duration(seconds: 60))) {
+        return mem.value;
+      }
+    }
     try {
       final res = await _api.get<Map<String, dynamic>>(
         ApiEndpoints.productDetail(id),
@@ -316,8 +427,12 @@ class ProductRepository {
       final productJson = data['product'] is Map<String, dynamic>
           ? data['product'] as Map<String, dynamic>
           : data;
-      return ProductModel.fromJson(productJson);
+      final product = ProductModel.fromJson(productJson);
+      _productMemoryCache[id] = _TimedCacheEntry(product, DateTime.now());
+      return product;
     } on ApiException {
+      final mem = _productMemoryCache[id];
+      if (mem != null) return mem.value;
       if (ApiConfig.allowSampleCatalog) {
         return SampleCatalogData.products.firstWhere(
           (p) => p.id == id,
@@ -415,9 +530,15 @@ class ProductRepository {
     List<File> files, {
     void Function(double progress)? onProgress,
   }) async {
-    final compressed = await _imageService.compressMany(files);
     final multipartFiles = await Future.wait(
-      compressed.map((f) => MultipartFile.fromFile(f.path)),
+      files.map(
+        (f) => LocalMediaHelper.toMultipartFile(
+          f,
+          imageService: _imageService,
+          isImage: true,
+          fallbackName: 'product.jpg',
+        ),
+      ),
     );
 
     final formData = FormData.fromMap({'images': multipartFiles});
@@ -528,7 +649,9 @@ class ProductRepository {
     final productJson = data['product'] is Map<String, dynamic>
         ? data['product'] as Map<String, dynamic>
         : data;
-    return ProductModel.fromJson(productJson);
+    final product = ProductModel.fromJson(productJson);
+    invalidateProductCaches();
+    return product;
   }
 
   Future<ProductModel> updateProduct({
@@ -543,7 +666,9 @@ class ProductRepository {
     final productJson = data['product'] is Map<String, dynamic>
         ? data['product'] as Map<String, dynamic>
         : data;
-    return ProductModel.fromJson(productJson);
+    final product = ProductModel.fromJson(productJson);
+    invalidateProductCaches();
+    return product;
   }
 
   Future<ProductModel> updateProductStatus({
@@ -558,7 +683,9 @@ class ProductRepository {
     final productJson = data['product'] is Map<String, dynamic>
         ? data['product'] as Map<String, dynamic>
         : data;
-    return ProductModel.fromJson(productJson);
+    final product = ProductModel.fromJson(productJson);
+    invalidateProductCaches();
+    return product;
   }
 
   Future<ProductModel> markProductSold(String id) async {
@@ -569,7 +696,9 @@ class ProductRepository {
     final productJson = data['product'] is Map<String, dynamic>
         ? data['product'] as Map<String, dynamic>
         : data;
-    return ProductModel.fromJson(productJson);
+    final product = ProductModel.fromJson(productJson);
+    invalidateProductCaches();
+    return product;
   }
 
   Future<ProductModel> markProductAvailable(String id) async {
@@ -580,7 +709,9 @@ class ProductRepository {
     final productJson = data['product'] is Map<String, dynamic>
         ? data['product'] as Map<String, dynamic>
         : data;
-    return ProductModel.fromJson(productJson);
+    final product = ProductModel.fromJson(productJson);
+    invalidateProductCaches();
+    return product;
   }
 
   Future<ProductModel> updateProductQuantity({
@@ -595,11 +726,14 @@ class ProductRepository {
     final productJson = data['product'] is Map<String, dynamic>
         ? data['product'] as Map<String, dynamic>
         : data;
-    return ProductModel.fromJson(productJson);
+    final product = ProductModel.fromJson(productJson);
+    invalidateProductCaches();
+    return product;
   }
 
   Future<void> deleteProduct(String id) async {
     await _api.delete<void>(ApiEndpoints.productDetail(id));
+    invalidateProductCaches();
   }
 
   Future<ProductModel> repostProduct(
@@ -616,7 +750,9 @@ class ProductRepository {
     final productJson = data['product'] is Map<String, dynamic>
         ? data['product'] as Map<String, dynamic>
         : data;
-    return ProductModel.fromJson(productJson);
+    final product = ProductModel.fromJson(productJson);
+    invalidateProductCaches();
+    return product;
   }
 
   Future<ProductStatsModel?> fetchMyProductsStats() async {

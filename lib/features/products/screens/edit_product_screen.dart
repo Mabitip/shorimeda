@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../core/network/api_exception.dart';
 import '../../../core/theme/shiromeda_palette.dart';
+import '../../../core/utils/local_media_helper.dart';
 import '../../../models/product_model.dart';
 import '../../../providers/core_providers.dart';
 import '../../../providers/profile_provider.dart';
@@ -69,9 +70,8 @@ class _EditProductScreenState extends ConsumerState<EditProductScreen> {
         .map((img) => img.url!)
         .toList();
     final newFiles = r.images
-        .where((img) => img.isLocal)
+        .where((img) => img.isLocal && LocalMediaHelper.existsSync(img.localPath!))
         .map((img) => File(img.localPath!))
-        .where((f) => f.existsSync())
         .toList();
 
     final isRejectedResubmit = _product?.status == ProductStatus.rejected;
@@ -126,7 +126,7 @@ class _EditProductScreenState extends ConsumerState<EditProductScreen> {
           backgroundColor: ShiromedaColors.deepGreen,
           content: Text(
             isRejectedResubmit
-                ? 'Product updated and resubmitted for approval.'
+                ? 'Product updated and published.'
                 : 'Product updated successfully.',
           ),
         ),

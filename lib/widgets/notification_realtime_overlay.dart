@@ -9,6 +9,7 @@ import '../providers/auth_provider.dart';
 import '../providers/chat_provider.dart';
 import '../providers/core_providers.dart';
 import '../providers/notifications_provider.dart';
+import 'shiromeda_image.dart';
 
 /// Mounts cleanly above the router to:
 /// 1. Synchronize notifications & unread counts on app resume and offline reconnection.
@@ -33,6 +34,7 @@ class _ShiromedaNotificationOverlayState
   Timer? _hideTimer;
   ForegroundNotificationEvent? _activeBanner;
   bool _wasOnline = true;
+  bool _permissionDialogShown = false;
 
   @override
   void initState() {
@@ -40,6 +42,72 @@ class _ShiromedaNotificationOverlayState
     WidgetsBinding.instance.addObserver(this);
     final pushService = ref.read(pushNotificationServiceProvider);
     _bannerSub = pushService.foregroundBannerStream.listen(_showBanner);
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      _maybeShowPermissionExplainer();
+    });
+  }
+
+  Future<void> _maybeShowPermissionExplainer() async {
+    if (!mounted || _permissionDialogShown) return;
+    if (!ref.read(authProvider).isAuthenticated) return;
+    final cache = ref.read(localCacheServiceProvider);
+    if (cache.getNotificationPermissionPrompted()) return;
+
+    _permissionDialogShown = true;
+    await cache.setNotificationPermissionPrompted(true);
+    if (!mounted) return;
+
+    final palette = context.palette;
+    final allow = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: Row(
+          children: [
+            Icon(Icons.notifications_active_outlined, color: palette.primaryGreen),
+            const SizedBox(width: 8),
+            const Expanded(child: Text('Stay Updated on Shiromeda')),
+          ],
+        ),
+        content: const Text(
+          'Enable notifications to receive instant chat messages from buyers or vendors, wallet top-up approvals, and product status updates—even when the app is closed.',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(ctx).pop(false),
+            child: const Text('Not Now'),
+          ),
+          ElevatedButton(
+            style: ElevatedButton.styleFrom(
+              backgroundColor: palette.primaryGreen,
+              foregroundColor: Colors.white,
+            ),
+            onPressed: () => Navigator.of(ctx).pop(true),
+            child: const Text('Enable Alerts'),
+          ),
+        ],
+      ),
+    );
+
+    if (allow == true && mounted) {
+      final pushService = ref.read(pushNotificationServiceProvider);
+      final authRepo = ref.read(authRepositoryProvider);
+      await pushService.initializeSafely(
+        requestIfNotDetermined: true,
+        onTokenReady: (token) async {
+          try {
+            await authRepo.registerDeviceToken(token);
+          } catch (_) {}
+        },
+        onForegroundMessage: (_) {
+          ref.read(notificationsProvider.notifier).refreshUnreadCount();
+          ref.read(notificationsProvider.notifier).loadInitial();
+        },
+        onNotificationOpened: (deepLink) {
+          if (!ref.read(authProvider).isAuthenticated) return;
+          ref.read(appRouterProvider).push(deepLink);
+        },
+      );
+    }
   }
 
   @override
@@ -102,6 +170,14 @@ class _ShiromedaNotificationOverlayState
       _wasOnline = isOnline;
     });
 
+    ref.listen<bool>(authProvider.select((s) => s.isAuthenticated), (prev, next) {
+      if (next && prev != true) {
+        WidgetsBinding.instance.addPostFrameCallback((_) {
+          _maybeShowPermissionExplainer();
+        });
+      }
+    });
+
     final banner = _activeBanner;
     final palette = context.palette;
 
@@ -144,15 +220,29 @@ class _ShiromedaNotificationOverlayState
                     ),
                     child: Row(
                       children: [
-                        CircleAvatar(
-                          radius: 18,
-                          backgroundColor: palette.greenSoft,
-                          child: Icon(
-                            _iconForCategory(banner.category),
-                            color: palette.primaryGreen,
-                            size: 18,
+                        if (banner.imageUrl != null && banner.imageUrl!.trim().isNotEmpty)
+                          ClipRRect(
+                            borderRadius: BorderRadius.circular(18),
+                            child: SizedBox(
+                              width: 36,
+                              height: 36,
+                              child: ShiromedaImage(
+                                source: banner.imageUrl,
+                                fit: BoxFit.cover,
+                                memCacheWidth: 96,
+                              ),
+                            ),
+                          )
+                        else
+                          CircleAvatar(
+                            radius: 18,
+                            backgroundColor: palette.greenSoft,
+                            child: Icon(
+                              _iconForCategory(banner.category),
+                              color: palette.primaryGreen,
+                              size: 18,
+                            ),
                           ),
-                        ),
                         const SizedBox(width: 10),
                         Expanded(
                           child: Column(

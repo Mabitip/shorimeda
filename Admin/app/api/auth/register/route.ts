@@ -2,13 +2,19 @@ import crypto from "node:crypto";
 import { NextRequest, NextResponse } from "next/server";
 import bcrypt from "bcryptjs";
 import { dbQuery, isDatabaseConfigured } from "@/lib/db/pool";
+import { corsPreflight, withCors } from "@/lib/api/cors";
 import {
   type DbMarketplaceUserRow,
   issueUserTokens,
   normalizeEthiopianPhone,
   serializeMarketplaceUser,
 } from "@/lib/auth/user-token";
+import { detectUploadedImageMime, saveUploadedMedia } from "@/lib/media/media-store";
 import { dispatchUserNotification } from "@/lib/notifications/notification-service";
+
+export async function OPTIONS(req: NextRequest) {
+  return corsPreflight(req);
+}
 
 export async function POST(req: NextRequest) {
   if (!isDatabaseConfigured()) {
@@ -23,6 +29,7 @@ export async function POST(req: NextRequest) {
   let phone = "";
   let email = "";
   let password = "";
+  let avatarFile: File | null = null;
 
   if (contentType.includes("multipart/form-data")) {
     const form = await req.formData().catch(() => null);
@@ -33,6 +40,10 @@ export async function POST(req: NextRequest) {
     phone = String(form.get("phone") ?? "").trim();
     email = String(form.get("email") ?? "").trim().toLowerCase();
     password = String(form.get("password") ?? "");
+    const img = form.get("profileImage");
+    if (img instanceof File && img.size > 0) {
+      avatarFile = img;
+    }
   } else {
     const body = (await req.json().catch(() => null)) as Record<
       string,
@@ -77,11 +88,27 @@ export async function POST(req: NextRequest) {
   const username = `${usernameBase || "member"}_${id.slice(-4)}`;
   const passwordHash = await bcrypt.hash(password, 10);
 
+  let avatarUrl: string | null = null;
+  if (avatarFile && avatarFile.size <= 6 * 1024 * 1024) {
+    const buf = Buffer.from(await avatarFile.arrayBuffer());
+    const detected = detectUploadedImageMime(buf, avatarFile.name);
+    if (detected) {
+      const saved = await saveUploadedMedia({
+        ownerId: id,
+        scope: "avatar",
+        mimeType: detected.mime,
+        fileName: avatarFile.name || `avatar${detected.ext}`,
+        buffer: buf,
+      });
+      avatarUrl = saved.url;
+    }
+  }
+
   const inserted = await dbQuery<DbMarketplaceUserRow>(
-    `INSERT INTO users (id, full_name, username, email, phone, password_hash, location, status, is_verified, wallet_balance_etb)
-     VALUES ($1, $2, $3, $4, $5, $6, 'Addis Ababa, Ethiopia', 'active', FALSE, 0)
-     RETURNING id, full_name, username, email, phone, password_hash, avatar_url, location, status, is_verified, wallet_balance_etb, created_at`,
-    [id, fullName, username, email, normalizedPhone, passwordHash]
+    `INSERT INTO users (id, full_name, username, email, phone, password_hash, avatar_url, location, status, is_verified, wallet_balance_etb)
+     VALUES ($1, $2, $3, $4, $5, $6, $7, 'Addis Ababa, Ethiopia', 'active', FALSE, 0)
+     RETURNING id, full_name, username, email, phone, password_hash, avatar_url, location, bio, status, is_verified, wallet_balance_etb, created_at`,
+    [id, fullName, username, email, normalizedPhone, passwordHash, avatarUrl]
   );
 
   const user = inserted.rows[0];
@@ -95,13 +122,16 @@ export async function POST(req: NextRequest) {
     eventKey: `welcome_${user.id}`,
   });
   const tokens = issueUserTokens({ id: user.id, email: user.email });
-  return NextResponse.json(
-    {
-      data: {
-        ...tokens,
-        user: serializeMarketplaceUser(user),
+  return withCors(
+    req,
+    NextResponse.json(
+      {
+        data: {
+          ...tokens,
+          user: serializeMarketplaceUser(user),
+        },
       },
-    },
-    { status: 201 }
+      { status: 201 }
+    )
   );
 }

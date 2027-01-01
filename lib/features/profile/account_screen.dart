@@ -1,4 +1,4 @@
-import 'package:cached_network_image/cached_network_image.dart';
+import '../../widgets/shiromeda_image.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
@@ -372,7 +372,7 @@ class _AccountScreenState extends ConsumerState<AccountScreen> {
                                 backgroundColor: palette.greenSoft,
                                 backgroundImage: user.avatarUrl != null &&
                                         user.avatarUrl!.isNotEmpty
-                                    ? CachedNetworkImageProvider(user.avatarUrl!)
+                                    ? shiromedaImageProvider(user.avatarUrl!)
                                     : null,
                                 child: user.avatarUrl == null ||
                                         user.avatarUrl!.isEmpty

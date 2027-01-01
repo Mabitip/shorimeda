@@ -20,5 +20,11 @@ export function middleware(req: NextRequest) {
 }
 
 export const config = {
-  matcher: ["/api/:path*", "/uploads/:path*", "/images/:path*"],
+  matcher: [
+    "/api/:path*",
+    "/uploads/:path*",
+    "/images/:path*",
+    "/assets/:path*",
+    "/logos/:path*",
+  ],
 };

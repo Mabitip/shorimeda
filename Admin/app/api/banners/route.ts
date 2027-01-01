@@ -13,11 +13,19 @@ export async function GET(req: NextRequest) {
       NextResponse.json({ error: "Database not configured." }, { status: 503 })
     );
   }
-  const res = await dbQuery<{ banners: unknown[] }>(
-    `SELECT banners FROM cms_content WHERE id = 'default' LIMIT 1`
-  );
-  return withCors(
-    req,
-    NextResponse.json({ banners: res.rows[0]?.banners ?? [] })
-  );
+  try {
+    const res = await dbQuery<{ banners: unknown[] }>(
+      `SELECT banners FROM cms_content WHERE id = 'default' LIMIT 1`
+    );
+    return withCors(
+      req,
+      NextResponse.json({ banners: res.rows[0]?.banners ?? [] })
+    );
+  } catch (err) {
+    console.error("[GET /api/banners]", err);
+    return withCors(
+      req,
+      NextResponse.json({ code: "SERVER_ERROR", error: "Failed to load banners." }, { status: 500 })
+    );
+  }
 }

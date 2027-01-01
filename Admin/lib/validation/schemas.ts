@@ -132,6 +132,7 @@ export const notificationSendSchema = z.object({
   audience: z.enum([
     "all_users",
     "buyers",
+    "renters",
     "vendors",
     "rental_vendors",
     "sale_vendors",
@@ -146,6 +147,7 @@ export const notificationSendSchema = z.object({
   priority: z.enum(["low", "normal", "high", "urgent"]).optional(),
   scheduledAt: z.string().optional(),
   expiresAt: z.string().optional(),
+  recurrenceRule: z.enum(["none", "daily", "weekly", "monthly"]).optional(),
 });
 export type NotificationSendInput = z.infer<typeof notificationSendSchema>;
 

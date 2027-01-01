@@ -10,13 +10,16 @@ import '../../../core/localization/app_localizations.dart';
 import '../../../core/network/api_exception.dart';
 import '../../../core/theme/shiromeda_palette.dart';
 import '../../../core/utils/formatters.dart';
+import '../../../models/order_model.dart';
 import '../../../models/product_model.dart';
 import '../../../providers/auth_provider.dart';
 import '../../../providers/chat_provider.dart';
 import '../../../providers/core_providers.dart';
 import '../../../providers/locale_provider.dart';
+import '../../../providers/orders_provider.dart';
 import '../../settings/widgets/guest_login_prompt.dart';
 import '../../../providers/profile_provider.dart';
+import '../../../providers/wallet_provider.dart';
 import '../../../providers/wishlist_provider.dart';
 import '../../../repositories/product_repository.dart';
 import '../../../widgets/product_card.dart';
@@ -205,7 +208,7 @@ class _ProductDetailsScreenState extends ConsumerState<ProductDetailsScreen> {
     if (_isLoading && _product == null) {
       return Scaffold(
         appBar: AppBar(),
-        body: const Padding(
+        body: const SingleChildScrollView(
           padding: EdgeInsets.all(16),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
@@ -766,7 +769,7 @@ class _ProductDetailsScreenState extends ConsumerState<ProductDetailsScreen> {
                             backgroundImage:
                                 product.seller!.avatarUrl != null &&
                                         product.seller!.avatarUrl!.isNotEmpty
-                                    ? CachedNetworkImageProvider(
+                                    ? shiromedaImageProvider(
                                         product.seller!.avatarUrl!,
                                       )
                                     : null,
@@ -898,15 +901,22 @@ class _ProductDetailsScreenState extends ConsumerState<ProductDetailsScreen> {
                           final item = _featuredOthers[i];
                           return Padding(
                             padding: const EdgeInsets.only(right: 12),
-                            child: ProductCard(
-                              product: item,
-                              onTap: () => context.push(
-                                '/product/${item.id}',
-                                extra: item,
+                            child: Align(
+                              alignment: Alignment.topCenter,
+                              child: SizedBox(
+                                width: 178,
+                                height: 274,
+                                child: ProductCard(
+                                  product: item,
+                                  onTap: () => context.push(
+                                    '/product/${item.id}',
+                                    extra: item,
+                                  ),
+                                  onWishlistTap: () => ref
+                                      .read(wishlistProvider.notifier)
+                                      .toggle(item),
+                                ),
                               ),
-                              onWishlistTap: () => ref
-                                  .read(wishlistProvider.notifier)
-                                  .toggle(item),
                             ),
                           );
                         },
@@ -1011,22 +1021,37 @@ class _ProductDetailsScreenState extends ConsumerState<ProductDetailsScreen> {
                         const SizedBox(width: 12),
                       ],
                       Expanded(
-                        flex: 2,
-                        child: ElevatedButton.icon(
+                        child: OutlinedButton.icon(
                           onPressed: _openingChat
                               ? null
                               : () => _messageVendor(product),
                           icon: _openingChat
                               ? const SizedBox(
-                                  width: 18,
-                                  height: 18,
+                                  width: 16,
+                                  height: 16,
                                   child: CircularProgressIndicator(
                                     strokeWidth: 2,
-                                    color: Colors.white,
                                   ),
                                 )
-                              : const Icon(Icons.chat_bubble_outline_rounded),
-                          label: const Text('Message Vendor'),
+                              : const Icon(
+                                  Icons.chat_bubble_outline_rounded,
+                                  size: 18,
+                                ),
+                          label: const Text('Chat'),
+                        ),
+                      ),
+                      const SizedBox(width: 10),
+                      Expanded(
+                        flex: 2,
+                        child: ElevatedButton.icon(
+                          onPressed: () => _openOrderSheet(product),
+                          icon: Icon(
+                            isRent
+                                ? Icons.event_available_outlined
+                                : Icons.shopping_bag_outlined,
+                            size: 18,
+                          ),
+                          label: Text(isRent ? 'Request Rental' : 'Order Now'),
                         ),
                       ),
                     ],
@@ -1144,6 +1169,52 @@ class _ProductDetailsScreenState extends ConsumerState<ProductDetailsScreen> {
     }
   }
 
+  Future<void> _openOrderSheet(ProductModel product) async {
+    final auth = ref.read(authProvider);
+    if (!auth.isAuthenticated) {
+      await GuestLoginPrompt.show(
+        context,
+        featureName: product.listingType == ListingType.rent
+            ? 'Request Rental'
+            : 'Place Order',
+      );
+      return;
+    }
+
+    final sellerId = product.ownerId ?? product.seller?.id;
+    if (sellerId != null && sellerId == auth.user?.id) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('This is your own product listing.')),
+      );
+      return;
+    }
+
+    final created = await showModalBottomSheet<OrderModel?>(
+      context: context,
+      isScrollControlled: true,
+      useSafeArea: true,
+      builder: (_) => _OrderCheckoutSheet(
+        product: product,
+        initialAddress: auth.user?.location ?? 'Addis Ababa',
+      ),
+    );
+    if (!mounted || created == null) return;
+    if (created.paymentMethod == 'wallet') {
+      unawaited(ref.read(walletProvider.notifier).loadWallet());
+    }
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        backgroundColor: ShiromedaColors.deepGreen,
+        content: Text('Order ${created.orderNumber} placed successfully!'),
+      ),
+    );
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) {
+        context.push('/orders/${created.id}', extra: created);
+      }
+    });
+  }
+
   Future<void> _showReportDialog(ProductModel product) async {
     final reasonCtrl = TextEditingController();
     final submitted = await showDialog<bool>(
@@ -1228,6 +1299,224 @@ class _SpecRow extends StatelessWidget {
             ),
           ),
         ],
+      ),
+    );
+  }
+}
+
+class _OrderCheckoutSheet extends ConsumerStatefulWidget {
+  const _OrderCheckoutSheet({
+    required this.product,
+    required this.initialAddress,
+  });
+
+  final ProductModel product;
+  final String initialAddress;
+
+  @override
+  ConsumerState<_OrderCheckoutSheet> createState() =>
+      _OrderCheckoutSheetState();
+}
+
+class _OrderCheckoutSheetState extends ConsumerState<_OrderCheckoutSheet> {
+  late final TextEditingController _addressCtrl;
+  final TextEditingController _noteCtrl = TextEditingController();
+  int _qty = 1;
+  String _paymentMethod = 'cash_on_delivery';
+  bool _submitting = false;
+  String? _sheetError;
+
+  @override
+  void initState() {
+    super.initState();
+    _addressCtrl = TextEditingController(text: widget.initialAddress);
+  }
+
+  @override
+  void dispose() {
+    _addressCtrl.dispose();
+    _noteCtrl.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final product = widget.product;
+    final isRent = product.listingType == ListingType.rent;
+    final maxQty =
+        isRent ? 1 : (product.quantity > 0 ? product.quantity : 10);
+    final totalEtb = product.price * _qty;
+
+    return Padding(
+      padding: EdgeInsets.fromLTRB(
+        20,
+        20,
+        20,
+        MediaQuery.viewInsetsOf(context).bottom + 20,
+      ),
+      child: SingleChildScrollView(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(
+              isRent ? 'Request Cultural Rental' : 'Place Order',
+              style: Theme.of(context).textTheme.titleLarge,
+            ),
+            const SizedBox(height: 6),
+            Text(
+              '${product.title} • ${Formatters.etb(totalEtb, isRent: isRent, rentPeriod: product.rentPeriod)}',
+              style: Theme.of(context).textTheme.bodyMedium?.copyWith(
+                    color: context.palette.primaryGreen,
+                    fontWeight: FontWeight.w600,
+                  ),
+            ),
+            if (!isRent && maxQty > 1) ...[
+              const SizedBox(height: 14),
+              Row(
+                mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                children: [
+                  const Text('Quantity'),
+                  Row(
+                    children: [
+                      IconButton(
+                        onPressed: _qty > 1 && !_submitting
+                            ? () => setState(() => _qty--)
+                            : null,
+                        icon: const Icon(Icons.remove_circle_outline),
+                      ),
+                      Text(
+                        '$_qty',
+                        style: const TextStyle(
+                          fontWeight: FontWeight.w700,
+                          fontSize: 16,
+                        ),
+                      ),
+                      IconButton(
+                        onPressed: _qty < maxQty && !_submitting
+                            ? () => setState(() => _qty++)
+                            : null,
+                        icon: const Icon(Icons.add_circle_outline),
+                      ),
+                    ],
+                  ),
+                ],
+              ),
+            ],
+            const SizedBox(height: 12),
+            TextField(
+              controller: _addressCtrl,
+              decoration: const InputDecoration(
+                labelText: 'Delivery / Meetup Address *',
+                hintText: 'e.g. Addis Ababa, Bole',
+                prefixIcon: Icon(Icons.location_on_outlined),
+              ),
+            ),
+            const SizedBox(height: 12),
+            DropdownButtonFormField<String>(
+              initialValue: _paymentMethod,
+              decoration: const InputDecoration(
+                labelText: 'Payment Method',
+                prefixIcon: Icon(Icons.payments_outlined),
+              ),
+              items: const [
+                DropdownMenuItem(
+                  value: 'cash_on_delivery',
+                  child: Text('Pay on Delivery / Meetup'),
+                ),
+                DropdownMenuItem(
+                  value: 'wallet',
+                  child: Text('Shiromeda Wallet Balance'),
+                ),
+              ],
+              onChanged: _submitting
+                  ? null
+                  : (v) {
+                      if (v != null) {
+                        setState(() => _paymentMethod = v);
+                      }
+                    },
+            ),
+            const SizedBox(height: 12),
+            TextField(
+              controller: _noteCtrl,
+              maxLines: 2,
+              decoration: const InputDecoration(
+                labelText: 'Note to Seller (Optional)',
+                hintText: 'Size, color preference, or rental dates...',
+              ),
+            ),
+            if (_sheetError != null) ...[
+              const SizedBox(height: 12),
+              Container(
+                width: double.infinity,
+                padding: const EdgeInsets.all(10),
+                decoration: BoxDecoration(
+                  color: context.palette.errorSoft,
+                  borderRadius: BorderRadius.circular(10),
+                ),
+                child: Text(
+                  _sheetError!,
+                  style: TextStyle(color: context.palette.error, fontSize: 13),
+                ),
+              ),
+            ],
+            const SizedBox(height: 16),
+            SizedBox(
+              width: double.infinity,
+              child: ElevatedButton(
+                onPressed: _submitting
+                    ? null
+                    : () async {
+                        if (_addressCtrl.text.trim().length < 4) {
+                          setState(() {
+                            _sheetError =
+                                'Please enter a delivery or meetup address.';
+                          });
+                          return;
+                        }
+                        setState(() {
+                          _submitting = true;
+                          _sheetError = null;
+                        });
+                        final navigator = Navigator.of(context);
+                        final created = await ref
+                            .read(ordersProvider.notifier)
+                            .placeOrder(
+                              productId: product.id,
+                              quantity: _qty,
+                              shippingAddress: _addressCtrl.text.trim(),
+                              paymentMethod: _paymentMethod,
+                              note: _noteCtrl.text.trim(),
+                            );
+                        if (!mounted) return;
+                        if (created != null) {
+                          navigator.pop(created);
+                        } else {
+                          final err = ref.read(ordersProvider).error ??
+                              'Failed to place order.';
+                          setState(() {
+                            _submitting = false;
+                            _sheetError = err;
+                          });
+                        }
+                      },
+                child: _submitting
+                    ? const SizedBox(
+                        width: 20,
+                        height: 20,
+                        child: CircularProgressIndicator(
+                          strokeWidth: 2,
+                          color: Colors.white,
+                        ),
+                      )
+                    : Text(
+                        'Confirm (${Formatters.etb(totalEtb, isRent: isRent, rentPeriod: product.rentPeriod)})',
+                      ),
+              ),
+            ),
+          ],
+        ),
       ),
     );
   }

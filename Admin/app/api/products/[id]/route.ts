@@ -1,7 +1,9 @@
 import { NextRequest, NextResponse } from "next/server";
 import { dbQuery, isDatabaseConfigured } from "@/lib/db/pool";
 import { corsPreflight, withCors } from "@/lib/api/cors";
+import { authenticateMarketplaceUser } from "@/lib/auth/user-token";
 import { getOrLoadCached, invalidateAllPublicMarketplaceCache } from "@/lib/cache/server-cache";
+import { dispatchUserNotification } from "@/lib/notifications/notification-service";
 import {
   PRODUCT_PUBLIC_SELECT,
   validateProductMutation,
@@ -22,9 +24,11 @@ export async function GET(
     );
   }
   const { id } = await context.params;
-  const { value: product, hit } = await getOrLoadCached(`product:${id}`, 20_000, async () => {
-    const res = await dbQuery(
-      `SELECT ${PRODUCT_PUBLIC_SELECT}
+  const requester = await authenticateMarketplaceUser(req).catch(() => null);
+
+  const fetchProduct = async () => {
+    const res = await dbQuery<Record<string, unknown> & { seller_id?: string; status?: string }>(
+      `SELECT ${PRODUCT_PUBLIC_SELECT}, p.seller_id
        FROM products p
        JOIN categories c ON c.id = p.category_id
        JOIN users u ON u.id = p.seller_id
@@ -33,7 +37,11 @@ export async function GET(
       [id]
     );
     return res.rows[0] ?? null;
-  });
+  };
+
+  const { value: product, hit } = requester
+    ? { value: await fetchProduct(), hit: false }
+    : await getOrLoadCached(`product:${id}`, 20_000, fetchProduct);
 
   if (!product) {
     return withCors(
@@ -41,8 +49,22 @@ export async function GET(
       NextResponse.json({ error: "Product not found." }, { status: 404 })
     );
   }
-  const res = NextResponse.json({ data: product });
-  res.headers.set("Cache-Control", "public, max-age=15, stale-while-revalidate=60");
+
+  const isOwner = requester && product.seller_id === requester.id;
+  if (product.status !== "active" && !isOwner) {
+    // Allow buyers who already started a chat or ordered this item to see basic details unless deleted
+    if (product.status === "draft") {
+      return withCors(
+        req,
+        NextResponse.json({ error: "Product not found." }, { status: 404 })
+      );
+    }
+  }
+
+  // Strip internal seller_id alias cleanly
+  const { seller_id: _sellerCol, ...cleanProduct } = product;
+  const res = NextResponse.json({ data: cleanProduct });
+  res.headers.set("Cache-Control", requester ? "no-store" : "public, max-age=15, stale-while-revalidate=60");
   res.headers.set("X-Cache", hit ? "HIT" : "MISS");
   return withCors(req, res);
 }
@@ -54,19 +76,49 @@ export async function PATCH(
   if (!isDatabaseConfigured()) {
     return NextResponse.json({ error: "Database not configured." }, { status: 503 });
   }
-  const { id } = await context.params;
-  const raw = await req.json().catch(() => null);
-  const validated = validateProductMutation({
-    ...(raw && typeof raw === "object" ? raw : {}),
-    price: raw?.price ?? raw?.priceEtb,
-  });
+  const user = await authenticateMarketplaceUser(req);
+  if (!user) {
+    return NextResponse.json({ error: "Authentication required." }, { status: 401 });
+  }
 
+  const { id } = await context.params;
+  const existing = await dbQuery<{ seller_id: string; location: string; title: string; description: string; price_etb: number; category_id: string; listing_type: string; rent_period: string | null; minimum_rental_duration: string | null }>(
+    `SELECT seller_id, location, title, description, price_etb, category_id, listing_type, rent_period, minimum_rental_duration
+     FROM products WHERE id = $1 LIMIT 1`,
+    [id]
+  );
+  const current = existing.rows[0];
+  if (!current) {
+    return NextResponse.json({ error: "Product not found." }, { status: 404 });
+  }
+  if (current.seller_id !== user.id) {
+    return NextResponse.json({ error: "You can only edit your own products." }, { status: 403 });
+  }
+
+  const raw = await req.json().catch(() => null);
+  const mergedInput = {
+    title: raw?.title ?? current.title,
+    description: raw?.description ?? current.description,
+    categoryId: raw?.categoryId ?? current.category_id,
+    listingType: raw?.listingType ?? current.listing_type,
+    rentPeriod: raw?.rentPeriod ?? current.rent_period,
+    minimumRentalDuration: raw?.minimumRentalDuration ?? current.minimum_rental_duration,
+    ...(raw && typeof raw === "object" ? raw : {}),
+    price: raw?.price ?? raw?.priceEtb ?? current.price_etb,
+    location:
+      raw?.location ??
+      raw?.locationDetails?.displayLocation ??
+      raw?.locationDetails?.city ??
+      current.location,
+  };
+
+  const validated = validateProductMutation(mergedInput);
   if (!validated.ok) {
     return NextResponse.json({ error: validated.error }, { status: 400 });
   }
 
   const d = validated.data;
-  const upd = await dbQuery(
+  await dbQuery(
     `UPDATE products SET
        title = $1,
        description = $2,
@@ -82,15 +134,19 @@ export async function PATCH(
        availability_status = $12,
        category_id = $13,
        location = $14,
-       condition = $15,
-       quantity = $16,
-       sizes = $17::jsonb,
-       colors = $18::jsonb,
-       images = CASE WHEN jsonb_array_length($19::jsonb) > 0 THEN $19::jsonb ELSE images END,
-       thumbnail_url = COALESCE($20, thumbnail_url),
+       region = COALESCE($15, region),
+       city = COALESCE($16, city),
+       sub_city = COALESCE($17, sub_city),
+       condition = $18,
+       quantity = $19,
+       sizes = $20::jsonb,
+       colors = $21::jsonb,
+       brand = COALESCE($22, brand),
+       material = COALESCE($23, material),
+       images = CASE WHEN jsonb_array_length($24::jsonb) > 0 THEN $24::jsonb ELSE images END,
+       thumbnail_url = COALESCE($25, thumbnail_url),
        updated_at = NOW()
-     WHERE id = $21
-     RETURNING id`,
+     WHERE id = $26 AND seller_id = $27`,
     [
       d.title,
       d.description,
@@ -106,19 +162,21 @@ export async function PATCH(
       d.availabilityStatus,
       d.categoryId,
       d.location,
+      raw?.region ?? raw?.locationDetails?.region ?? null,
+      raw?.city ?? raw?.locationDetails?.city ?? null,
+      raw?.subCity ?? raw?.locationDetails?.subCity ?? null,
       d.condition,
       d.quantity,
       JSON.stringify(d.sizes),
       JSON.stringify(d.colors),
+      d.brand,
+      d.material,
       JSON.stringify(d.images),
       d.images[0] ?? null,
       id,
+      user.id,
     ]
   );
-
-  if (!upd.rows[0]) {
-    return NextResponse.json({ error: "Product not found." }, { status: 404 });
-  }
 
   const fresh = await dbQuery(
     `SELECT ${PRODUCT_PUBLIC_SELECT}
@@ -128,19 +186,55 @@ export async function PATCH(
      WHERE p.id = $1 LIMIT 1`,
     [id]
   );
+
+  void dispatchUserNotification({
+    userId: user.id,
+    type: "product_updated",
+    category: "products",
+    title: "Listing updated successfully",
+    body: `"${d.title}" changes have been saved.`,
+    targetType: "product",
+    targetId: id,
+    deepLink: `/product/${id}`,
+    imageUrl: d.images[0] ?? null,
+  });
+
   invalidateAllPublicMarketplaceCache();
-  return NextResponse.json({ data: fresh.rows[0] });
+  return withCors(req, NextResponse.json({ data: fresh.rows[0] }));
 }
 
 export async function DELETE(
-  _req: NextRequest,
+  req: NextRequest,
   context: { params: Promise<{ id: string }> }
 ) {
   if (!isDatabaseConfigured()) {
     return NextResponse.json({ error: "Database not configured." }, { status: 503 });
   }
+  const user = await authenticateMarketplaceUser(req);
+  if (!user) {
+    return NextResponse.json({ error: "Authentication required." }, { status: 401 });
+  }
   const { id } = await context.params;
-  await dbQuery(`DELETE FROM products WHERE id = $1`, [id]);
+  const del = await dbQuery<{ id: string; title: string }>(
+    `DELETE FROM products WHERE id = $1 AND seller_id = $2 RETURNING id, title`,
+    [id, user.id]
+  );
+  if (!del.rows[0]) {
+    return NextResponse.json({ error: "Product not found or forbidden." }, { status: 404 });
+  }
+
+  void dispatchUserNotification({
+    userId: user.id,
+    type: "product_removed",
+    category: "products",
+    title: "Listing removed",
+    body: `"${del.rows[0].title}" has been deleted from your Shiromeda listings.`,
+    targetType: "product",
+    targetId: id,
+    deepLink: "/my-products",
+    eventKey: `prod_del_${id}`,
+  });
+
   invalidateAllPublicMarketplaceCache();
-  return NextResponse.json({ data: { deleted: true } });
+  return withCors(req, NextResponse.json({ data: { deleted: true } }));
 }

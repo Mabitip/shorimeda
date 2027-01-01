@@ -2,6 +2,7 @@ import 'dart:io';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:uuid/uuid.dart';
 import '../core/network/api_exception.dart';
+import '../core/utils/local_media_helper.dart';
 import '../features/products/models/product_location_model.dart';
 import '../models/posting_allowance_model.dart';
 import '../models/product_model.dart';
@@ -133,7 +134,7 @@ class PostingDraft {
       sellerPhone: json['sellerPhone']?.toString() ?? '',
       localImagePaths: (json['localImagePaths'] as List<dynamic>?)
               ?.map((e) => e.toString())
-              .where((p) => File(p).existsSync())
+              .where(LocalMediaHelper.existsSync)
               .toList() ??
           const [],
       uploadedImageUrls: (json['uploadedImageUrls'] as List<dynamic>?)
@@ -325,8 +326,8 @@ class PostingNotifier extends Notifier<PostingState> {
     var uploadedUrls = List<String>.from(draft.uploadedImageUrls);
     try {
       final imageFiles = draft.localImagePaths
+          .where(LocalMediaHelper.existsSync)
           .map(File.new)
-          .where((f) => f.existsSync())
           .toList();
 
       if (imageFiles.isNotEmpty && uploadedUrls.isEmpty) {

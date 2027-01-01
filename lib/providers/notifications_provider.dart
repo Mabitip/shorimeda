@@ -1,7 +1,11 @@
 import 'dart:async';
+import 'package:dio/dio.dart';
+import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../core/network/api_exception.dart';
+import '../core/services/push_notification_service.dart';
 import '../models/notification_model.dart';
+import '../repositories/notification_repository.dart';
 import 'auth_provider.dart';
 import 'core_providers.dart';
 
@@ -64,15 +68,149 @@ final notificationsProvider =
 
 class NotificationsNotifier extends Notifier<NotificationsState> {
   Timer? _searchDebounce;
+  Timer? _sseReconnectTimer;
+  Timer? _fallbackSyncTimer;
+  StreamSubscription<NotificationSseEvent>? _sseSub;
+  CancelToken? _sseCancelToken;
+  int _sseRetryAttempt = 0;
 
   @override
   NotificationsState build() {
-    ref.onDispose(() => _searchDebounce?.cancel());
-    final auth = ref.watch(authProvider);
-    if (auth.isAuthenticated) {
-      Future.microtask(loadInitial);
+    ref.onDispose(() {
+      _searchDebounce?.cancel();
+      _stopRealtimeSync();
+    });
+    final isAuth = ref.watch(authProvider.select((s) => s.isAuthenticated));
+    if (isAuth) {
+      Future.microtask(() async {
+        await loadInitial();
+        _startRealtimeSync();
+      });
+    } else {
+      Future.microtask(_stopRealtimeSync);
     }
     return const NotificationsState();
+  }
+
+  void _stopRealtimeSync() {
+    _sseReconnectTimer?.cancel();
+    _sseReconnectTimer = null;
+    _fallbackSyncTimer?.cancel();
+    _fallbackSyncTimer = null;
+    _sseSub?.cancel();
+    _sseSub = null;
+    _sseCancelToken?.cancel('disposed');
+    _sseCancelToken = null;
+  }
+
+  void _startRealtimeSync() {
+    if (!ref.read(authProvider).isAuthenticated) return;
+    if (kIsWeb) {
+      _fallbackSyncTimer?.cancel();
+      _fallbackSyncTimer = Timer.periodic(
+        const Duration(seconds: 15),
+        (_) => syncIncremental(emitBanners: true),
+      );
+      return;
+    }
+
+    _sseReconnectTimer?.cancel();
+    _sseSub?.cancel();
+    _sseCancelToken?.cancel('restart');
+    final cancelToken = CancelToken();
+    _sseCancelToken = cancelToken;
+
+    final after = state.items.isNotEmpty
+        ? state.items
+            .map((e) => e.createdAt)
+            .whereType<DateTime>()
+            .fold<DateTime?>(null, (a, b) => a == null || b.isAfter(a) ? b : a)
+            ?.subtract(const Duration(seconds: 2))
+        : null;
+
+    final stream = ref.read(notificationRepositoryProvider).subscribeNotificationEvents(
+          after: after,
+          cancelToken: cancelToken,
+        );
+
+    _sseSub = stream.listen(
+      (event) {
+        _sseRetryAttempt = 0;
+        if (event.event == 'notifications') {
+          final rawItems = (event.data['items'] as List<dynamic>?) ?? const [];
+          final incoming = rawItems
+              .whereType<Map<String, dynamic>>()
+              .map(NotificationItem.fromJson)
+              .where((item) => item.id.isNotEmpty)
+              .toList();
+          final unreadCount = event.data['unreadCount'] as int?;
+          if (incoming.isNotEmpty) {
+            _mergeIncomingNotifications(incoming, unreadCount: unreadCount, emitBanners: true);
+          } else if (unreadCount != null) {
+            state = state.copyWith(totalUnreadCount: unreadCount);
+          }
+        } else if (event.event == 'unread_count') {
+          final unreadCount = event.data['unreadCount'] as int?;
+          if (unreadCount != null && unreadCount != state.totalUnreadCount) {
+            state = state.copyWith(totalUnreadCount: unreadCount);
+          }
+        }
+      },
+      onError: (_) => _scheduleSseReconnect(),
+      onDone: () => _scheduleSseReconnect(immediate: true),
+      cancelOnError: true,
+    );
+  }
+
+  void _scheduleSseReconnect({bool immediate = false}) {
+    _sseReconnectTimer?.cancel();
+    if (!ref.read(authProvider).isAuthenticated) return;
+    final delaySec = immediate ? 1 : (1 << _sseRetryAttempt).clamp(2, 24);
+    _sseRetryAttempt = (_sseRetryAttempt + 1).clamp(0, 4);
+    _sseReconnectTimer = Timer(Duration(seconds: delaySec), _startRealtimeSync);
+  }
+
+  void _mergeIncomingNotifications(
+    List<NotificationItem> incoming, {
+    int? unreadCount,
+    bool emitBanners = false,
+  }) {
+    final existingIds = state.items.map((e) => e.id).toSet();
+    final genuinelyNew =
+        incoming.where((item) => !existingIds.contains(item.id)).toList();
+
+    bool matchesFilter(NotificationItem n) {
+      if (state.selectedTab == NotificationCategoryTab.unread) return !n.isRead;
+      if (state.selectedTab == NotificationCategoryTab.all) return true;
+      return n.category == state.selectedTab.value;
+    }
+
+    final visibleNew = genuinelyNew.where(matchesFilter).toList();
+    state = state.copyWith(
+      items: [...visibleNew, ...state.items],
+      totalUnreadCount: unreadCount ??
+          (state.totalUnreadCount != null
+              ? state.totalUnreadCount! + genuinelyNew.where((n) => !n.isRead).length
+              : null),
+    );
+
+    if (emitBanners) {
+      final pushService = ref.read(pushNotificationServiceProvider);
+      for (final item in genuinelyNew.take(2)) {
+        if (item.isRead) continue;
+        pushService.emitForegroundBannerIfNew(
+          ForegroundNotificationEvent(
+            title: item.title,
+            body: item.body,
+            category: item.category,
+            priority: item.priority,
+            deepLink: item.deepLink ?? '/notifications',
+            notificationId: item.id,
+            imageUrl: item.imageUrl,
+          ),
+        );
+      }
+    }
   }
 
   Future<void> setTab(NotificationCategoryTab tab) async {
@@ -169,7 +307,7 @@ class NotificationsNotifier extends Notifier<NotificationsState> {
 
   /// Synchronizes newly arrived notifications after reconnect or resume
   /// without wiping current scroll state or flickering the list.
-  Future<void> syncIncremental() async {
+  Future<void> syncIncremental({bool emitBanners = false}) async {
     if (!ref.read(authProvider).isAuthenticated) return;
     final repo = ref.read(notificationRepositoryProvider);
     final latest = state.items.isNotEmpty
@@ -200,14 +338,10 @@ class NotificationsNotifier extends Notifier<NotificationsState> {
         return;
       }
 
-      final existingIds = state.items.map((e) => e.id).toSet();
-      final merged = [
-        ...delta.page.items.where((item) => !existingIds.contains(item.id)),
-        ...state.items,
-      ];
-      state = state.copyWith(
-        items: merged,
-        totalUnreadCount: delta.unreadCount ?? state.totalUnreadCount,
+      _mergeIncomingNotifications(
+        delta.page.items,
+        unreadCount: delta.unreadCount,
+        emitBanners: emitBanners,
       );
     } catch (_) {}
   }

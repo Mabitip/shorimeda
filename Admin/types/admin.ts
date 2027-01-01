@@ -178,6 +178,7 @@ export interface MarketplaceProduct {
   material?: string;
   brand?: string;
   images: string[];
+  thumbnailUrl?: string | null;
   status: ProductStatus;
   rejectionReason?: string;
   viewsCount: number;
@@ -435,6 +436,8 @@ export interface AdminNotificationOverview {
   successfulDeliveries: number;
   failedDeliveries: number;
   totalUnreadNotifications: number;
+  totalOpenedNotifications?: number;
+  pendingCampaignsCount?: number;
   activeDevices: number;
   pushDeliveryRatePercent: number;
   promotionalCampaignsCount: number;
@@ -449,6 +452,7 @@ export interface AdminNotificationCampaign {
   audience:
     | 'all_users'
     | 'buyers'
+    | 'renters'
     | 'vendors'
     | 'rental_vendors'
     | 'sale_vendors'
@@ -462,9 +466,11 @@ export interface AdminNotificationCampaign {
   channels?: ('in_app' | 'push')[];
   scheduledAt?: string | null;
   expiresAt?: string | null;
+  recurrenceRule?: 'none' | 'daily' | 'weekly' | 'monthly';
   deliveryStatus: 'sent' | 'scheduled' | 'queued' | 'processing' | 'failed' | 'cancelled' | 'expired';
   sentCount?: number;
   failedCount?: number;
+  openedCount?: number;
   dispatchedAt?: string | null;
   createdAt: string;
 }

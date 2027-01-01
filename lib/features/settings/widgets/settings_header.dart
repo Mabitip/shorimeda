@@ -1,8 +1,8 @@
-import 'package:cached_network_image/cached_network_image.dart';
 import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 import '../../../core/theme/shiromeda_palette.dart';
 import '../../../models/user_model.dart';
+import '../../../widgets/shiromeda_image.dart';
 
 class GuestSettingsHeader extends StatelessWidget {
   const GuestSettingsHeader({super.key});
@@ -104,7 +104,7 @@ class UserSettingsHeader extends StatelessWidget {
                   backgroundColor: palette.greenSoft,
                   backgroundImage:
                       user.avatarUrl != null && user.avatarUrl!.isNotEmpty
-                          ? CachedNetworkImageProvider(user.avatarUrl!)
+                          ? shiromedaImageProvider(user.avatarUrl!)
                           : null,
                   child: user.avatarUrl == null || user.avatarUrl!.isEmpty
                       ? Text(

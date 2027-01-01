@@ -9,6 +9,7 @@ import {
   CheckCircle2,
   Clock,
   Eye,
+  Pencil,
   Play,
   RefreshCw,
   Send,
@@ -46,6 +47,7 @@ import type {
 const BROADCAST_AUDIENCES = new Set([
   "all_users",
   "buyers",
+  "renters",
   "vendors",
   "rental_vendors",
   "sale_vendors",
@@ -62,6 +64,13 @@ export default function NotificationsPage() {
   const [confirmBroadcast, setConfirmBroadcast] =
     React.useState<NotificationSendInput | null>(null);
   const [previewOpen, setPreviewOpen] = React.useState(false);
+  const [editingCampaign, setEditingCampaign] =
+    React.useState<AdminNotificationCampaign | null>(null);
+  const [editTitle, setEditTitle] = React.useState("");
+  const [editMessage, setEditMessage] = React.useState("");
+  const [editDeepLink, setEditDeepLink] = React.useState("");
+  const [editScheduledAt, setEditScheduledAt] = React.useState("");
+  const [editRecurrence, setEditRecurrence] = React.useState<"none" | "daily" | "weekly" | "monthly">("none");
   const [inAppChannel, setInAppChannel] = React.useState(true);
   const [pushChannel, setPushChannel] = React.useState(true);
 
@@ -123,6 +132,7 @@ export default function NotificationsPage() {
       type: "announcement",
       scheduledAt: "",
       expiresAt: "",
+      recurrenceRule: "none",
     },
   });
 
@@ -194,6 +204,39 @@ export default function NotificationsPage() {
     },
   });
 
+  const editCampaignMutation = useMutation({
+    mutationFn: (payload: {
+      id: string;
+      title: string;
+      message: string;
+      deepLink: string;
+      scheduledAt: string;
+      recurrenceRule: string;
+    }) =>
+      adminApiFetch(`/api/admin/notifications/${payload.id}`, {
+        method: "PATCH",
+        body: JSON.stringify({
+          title: payload.title,
+          message: payload.message,
+          deepLink: payload.deepLink,
+          scheduledAt: payload.scheduledAt || null,
+          recurrenceRule: payload.recurrenceRule,
+        }),
+      }),
+    onSuccess: () => {
+      notify({ title: "Scheduled campaign updated", variant: "success" });
+      setEditingCampaign(null);
+      queryClient.invalidateQueries({ queryKey: ["admin-notifications"] });
+    },
+    onError: (err) => {
+      notify({
+        title: "Update failed",
+        description: err instanceof AdminApiError ? err.message : "Error",
+        variant: "error",
+      });
+    },
+  });
+
   const processScheduledMutation = useMutation({
     mutationFn: () =>
       adminApiFetch<{ processedCount: number }>(
@@ -249,19 +292,24 @@ export default function NotificationsPage() {
     },
     {
       key: "stats",
-      header: "Delivered",
+      header: "Delivered / Opened",
       render: (n) => (
         <span className="text-xs font-medium text-[#202820]">
-          {n.sentCount ?? 0} sent / {n.failedCount ?? 0} failed
+          {n.sentCount ?? 0} sent · {n.openedCount ?? 0} opened · {n.failedCount ?? 0} failed
         </span>
       ),
-      exportValue: (n) => `${n.sentCount ?? 0}/${n.failedCount ?? 0}`,
+      exportValue: (n) => `${n.sentCount ?? 0}/${n.openedCount ?? 0}/${n.failedCount ?? 0}`,
     },
     {
       key: "deliveryStatus",
       header: "Status",
       render: (n) => (
-        <Badge tone={statusTone(n.deliveryStatus)}>{n.deliveryStatus}</Badge>
+        <div className="flex flex-wrap items-center gap-1">
+          <Badge tone={statusTone(n.deliveryStatus)}>{n.deliveryStatus}</Badge>
+          {n.recurrenceRule && n.recurrenceRule !== "none" ? (
+            <Badge tone="neutral">{n.recurrenceRule}</Badge>
+          ) : null}
+        </div>
       ),
       exportValue: (n) => n.deliveryStatus,
     },
@@ -282,6 +330,23 @@ export default function NotificationsPage() {
         <div className="flex items-center gap-1">
           {n.deliveryStatus === "scheduled" || n.deliveryStatus === "queued" ? (
             <>
+              <Button
+                size="sm"
+                variant="outline"
+                title="Edit Scheduled Campaign"
+                onClick={() => {
+                  setEditingCampaign(n);
+                  setEditTitle(n.title);
+                  setEditMessage(n.message);
+                  setEditDeepLink(n.deepLink || "");
+                  setEditScheduledAt(
+                    n.scheduledAt ? new Date(n.scheduledAt).toISOString().slice(0, 16) : ""
+                  );
+                  setEditRecurrence(n.recurrenceRule || "none");
+                }}
+              >
+                <Pencil className="h-3.5 w-3.5" />
+              </Button>
               <Button
                 size="sm"
                 variant="outline"
@@ -336,6 +401,8 @@ export default function NotificationsPage() {
   const audienceVal = form.watch("audience");
   const titleVal = form.watch("title");
   const msgVal = form.watch("message");
+  const imgVal = form.watch("imageUrl");
+  const priorityVal = form.watch("priority");
 
   return (
     <div className="space-y-5">
@@ -370,7 +437,7 @@ export default function NotificationsPage() {
               {ov?.totalNotificationsSent ?? 0}
             </p>
             <p className="text-[11px] text-[#737B75]">
-              {ov?.totalUnreadNotifications ?? 0} currently unread
+              {ov?.totalOpenedNotifications ?? 0} opened · {ov?.totalUnreadNotifications ?? 0} unread
             </p>
           </CardContent>
         </Card>
@@ -407,10 +474,10 @@ export default function NotificationsPage() {
               <Clock className="h-4 w-4 text-[#3478B9]" />
             </div>
             <p className="mt-1.5 text-xl font-bold text-[#202820]">
-              {ov?.scheduledCampaignsCount ?? 0} queued
+              {ov?.pendingCampaignsCount ?? ov?.scheduledCampaignsCount ?? 0} pending
             </p>
             <p className="text-[11px] text-[#737B75]">
-              {ov?.promotionalCampaignsCount ?? 0} promotional campaigns
+              {ov?.scheduledCampaignsCount ?? 0} scheduled · {ov?.promotionalCampaignsCount ?? 0} promo
             </p>
           </CardContent>
         </Card>
@@ -501,7 +568,8 @@ export default function NotificationsPage() {
                 <option value="selected_users">Selected User IDs</option>
                 <option value="all_users">All Registered Users</option>
                 <option value="buyers">Buyers Only</option>
-                <option value="vendors">All Vendors</option>
+                <option value="renters">Renters &amp; Rental Inquiries</option>
+                <option value="vendors">All Vendors / Sellers</option>
                 <option value="rental_vendors">Rental Listing Vendors</option>
                 <option value="sale_vendors">Sale Listing Vendors</option>
               </Select>
@@ -574,6 +642,18 @@ export default function NotificationsPage() {
                 Expiration Time (Optional)
               </label>
               <Input type="datetime-local" {...form.register("expiresAt")} />
+            </div>
+
+            <div>
+              <label className="mb-1 block text-xs font-semibold">
+                Recurrence Schedule
+              </label>
+              <Select {...form.register("recurrenceRule")}>
+                <option value="none">One-Time Delivery</option>
+                <option value="daily">Recurring Daily</option>
+                <option value="weekly">Recurring Weekly</option>
+                <option value="monthly">Recurring Monthly</option>
+              </Select>
             </div>
 
             <div className="flex items-end gap-4 pb-2 text-xs">
@@ -745,7 +825,7 @@ export default function NotificationsPage() {
       <Dialog open={previewOpen} onOpenChange={setPreviewOpen}>
         <DialogContent
           title="Mobile Push & In-App Preview"
-          description="Approximate appearance on Shiromeda Android & Notification Center."
+          description="Approximate appearance on Shiromeda Android, Web & Notification Center."
         >
           <div className="rounded-2xl border border-[#E5E9E5] bg-[#F8F9F7] p-4">
             <div className="flex items-start gap-3">
@@ -753,13 +833,108 @@ export default function NotificationsPage() {
                 <BellRing className="h-4 w-4" />
               </div>
               <div className="min-w-0 flex-1">
-                <p className="text-xs font-bold text-[#202820]">
-                  {titleVal || "Notification Title"}
-                </p>
+                <div className="flex items-center gap-2">
+                  <p className="text-xs font-bold text-[#202820]">
+                    {titleVal || "Notification Title"}
+                  </p>
+                  {priorityVal === "urgent" ? (
+                    <Badge tone="red">URGENT</Badge>
+                  ) : null}
+                </div>
                 <p className="mt-1 text-xs text-[#737B75]">
                   {msgVal || "Your notification message preview appears here."}
                 </p>
+                {imgVal ? (
+                  <img
+                    src={imgVal}
+                    alt="Notification attachment"
+                    className="mt-2 max-h-32 w-full rounded-xl object-cover border border-[#E5E9E5]"
+                  />
+                ) : null}
               </div>
+            </div>
+          </div>
+        </DialogContent>
+      </Dialog>
+
+      <Dialog
+        open={Boolean(editingCampaign)}
+        onOpenChange={(o) => !o && setEditingCampaign(null)}
+      >
+        <DialogContent
+          title="Edit Scheduled Notification"
+          description="Update notification content, timing, or recurrence before dispatch."
+        >
+          <div className="space-y-3">
+            <div>
+              <label className="mb-1 block text-xs font-semibold">Title</label>
+              <Input
+                value={editTitle}
+                onChange={(e) => setEditTitle(e.target.value)}
+              />
+            </div>
+            <div>
+              <label className="mb-1 block text-xs font-semibold">Message</label>
+              <Textarea
+                value={editMessage}
+                onChange={(e) => setEditMessage(e.target.value)}
+              />
+            </div>
+            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+              <div>
+                <label className="mb-1 block text-xs font-semibold">Deep Link</label>
+                <Input
+                  value={editDeepLink}
+                  onChange={(e) => setEditDeepLink(e.target.value)}
+                />
+              </div>
+              <div>
+                <label className="mb-1 block text-xs font-semibold">Recurrence</label>
+                <Select
+                  value={editRecurrence}
+                  onChange={(e) =>
+                    setEditRecurrence(
+                      e.target.value as "none" | "daily" | "weekly" | "monthly"
+                    )
+                  }
+                >
+                  <option value="none">One-Time</option>
+                  <option value="daily">Daily</option>
+                  <option value="weekly">Weekly</option>
+                  <option value="monthly">Monthly</option>
+                </Select>
+              </div>
+            </div>
+            <div>
+              <label className="mb-1 block text-xs font-semibold">
+                Scheduled Delivery Time
+              </label>
+              <Input
+                type="datetime-local"
+                value={editScheduledAt}
+                onChange={(e) => setEditScheduledAt(e.target.value)}
+              />
+            </div>
+            <div className="flex justify-end gap-2 pt-2">
+              <Button variant="outline" onClick={() => setEditingCampaign(null)}>
+                Cancel
+              </Button>
+              <Button
+                loading={editCampaignMutation.isPending}
+                onClick={() => {
+                  if (!editingCampaign) return;
+                  editCampaignMutation.mutate({
+                    id: editingCampaign.id,
+                    title: editTitle,
+                    message: editMessage,
+                    deepLink: editDeepLink,
+                    scheduledAt: editScheduledAt,
+                    recurrenceRule: editRecurrence,
+                  });
+                }}
+              >
+                Save Changes
+              </Button>
             </div>
           </div>
         </DialogContent>

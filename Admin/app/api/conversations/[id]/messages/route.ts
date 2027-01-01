@@ -278,7 +278,9 @@ export async function POST(
 
   void notifyRecipientPush({
     recipientId,
+    senderId: user.id,
     senderName: user.full_name,
+    senderAvatarUrl: user.avatar_url,
     productTitle: meta.rows[0]?.product_title,
     conversationId: id,
     messageId: String(created.id),

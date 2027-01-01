@@ -11,6 +11,7 @@ import 'package:url_launcher/url_launcher.dart';
 import 'package:video_player/video_player.dart';
 import '../../../config/api_config.dart';
 import '../../../core/theme/shiromeda_palette.dart';
+import '../../../core/utils/local_media_helper.dart';
 import '../../../models/chat_models.dart';
 
 String resolveChatMediaUrl(String raw) {
@@ -95,8 +96,8 @@ class _ChatImageViewerPageState extends State<ChatImageViewerPage> {
             child: InteractiveViewer(
               minScale: 0.8,
               maxScale: 4.0,
-              child: src.startsWith('/') && File(src).existsSync()
-                  ? Image.file(File(src), fit: BoxFit.contain)
+              child: LocalMediaHelper.existsSync(src)
+                  ? LocalMediaHelper.imagePreview(src, fit: BoxFit.contain)
                   : CachedNetworkImage(
                       imageUrl: resolved,
                       fit: BoxFit.contain,

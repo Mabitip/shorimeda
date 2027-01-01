@@ -15,6 +15,7 @@ import { executeAdminVerificationAction } from "@/lib/payments/topup-verificatio
 import {
   dispatchCampaignById,
   dispatchUserNotification,
+  notifyInterestedUsersForProduct,
   processDueScheduledCampaigns,
 } from "@/lib/notifications/notification-service";
 import {
@@ -257,9 +258,15 @@ export async function handleDatabaseAdminRequest(params: {
   // ---------------- PRODUCTS & APPROVALS ----------------
   if (resource === "products" || resource === "approvals") {
     if (resource === "approvals" && id && sub === "approve" && method === "POST") {
-      const prodRes = await dbQuery<{ seller_id: string; title: string }>(
+      const prodRes = await dbQuery<{
+        seller_id: string;
+        title: string;
+        category_id: string;
+        listing_type: string;
+        thumbnail_url: string | null;
+      }>(
         `UPDATE products SET status = 'active', rejection_reason = NULL, updated_at = NOW()
-         WHERE id = $1 RETURNING seller_id, title`,
+         WHERE id = $1 RETURNING seller_id, title, category_id, listing_type, thumbnail_url`,
         [id]
       );
       await recordAdminAuditLog({
@@ -280,7 +287,16 @@ export async function handleDatabaseAdminRequest(params: {
           targetType: "product",
           targetId: id,
           deepLink: "/my-products",
+          imageUrl: prodRes.rows[0].thumbnail_url,
           eventKey: `prod_approve_${id}_${Date.now()}`,
+        });
+        void notifyInterestedUsersForProduct({
+          productId: id,
+          sellerId: prodRes.rows[0].seller_id,
+          categoryId: prodRes.rows[0].category_id,
+          title: prodRes.rows[0].title,
+          listingType: prodRes.rows[0].listing_type,
+          imageUrl: prodRes.rows[0].thumbnail_url,
         });
       }
       return { status: 200, data: { approved: true } };
@@ -1807,10 +1823,11 @@ export async function handleDatabaseAdminRequest(params: {
   if (resource === "notifications") {
     if (id === "overview" && method === "GET") {
       const [notifStats, logStats, devStats, promoStats] = await Promise.all([
-        dbQuery<{ total_sent: number; unread_count: number }>(`
+        dbQuery<{ total_sent: number; unread_count: number; opened_count: number }>(`
           SELECT
             COUNT(*)::int AS total_sent,
-            COUNT(*) FILTER (WHERE is_read = FALSE)::int AS unread_count
+            COUNT(*) FILTER (WHERE is_read = FALSE)::int AS unread_count,
+            COUNT(*) FILTER (WHERE opened_at IS NOT NULL OR is_read = TRUE)::int AS opened_count
           FROM user_notifications
         `),
         dbQuery<{ sent_push: number; failed_push: number }>(`
@@ -1822,10 +1839,11 @@ export async function handleDatabaseAdminRequest(params: {
         dbQuery<{ active_devices: number }>(`
           SELECT COUNT(*)::int AS active_devices FROM user_devices WHERE is_active = TRUE
         `),
-        dbQuery<{ promo_campaigns: number; scheduled_count: number }>(`
+        dbQuery<{ promo_campaigns: number; scheduled_count: number; pending_count: number }>(`
           SELECT
             COUNT(*) FILTER (WHERE type = 'promotional')::int AS promo_campaigns,
-            COUNT(*) FILTER (WHERE delivery_status = 'scheduled')::int AS scheduled_count
+            COUNT(*) FILTER (WHERE delivery_status = 'scheduled')::int AS scheduled_count,
+            COUNT(*) FILTER (WHERE delivery_status IN ('scheduled','queued','processing'))::int AS pending_count
           FROM notification_campaigns
         `),
       ]);
@@ -1845,6 +1863,8 @@ export async function handleDatabaseAdminRequest(params: {
           successfulDeliveries: sentPush,
           failedDeliveries: failedPush,
           totalUnreadNotifications: notifStats.rows[0]?.unread_count ?? 0,
+          totalOpenedNotifications: notifStats.rows[0]?.opened_count ?? 0,
+          pendingCampaignsCount: promoStats.rows[0]?.pending_count ?? 0,
           activeDevices: devStats.rows[0]?.active_devices ?? 0,
           pushDeliveryRatePercent: deliveryRate,
           promotionalCampaignsCount: promoStats.rows[0]?.promo_campaigns ?? 0,
@@ -1948,6 +1968,8 @@ export async function handleDatabaseAdminRequest(params: {
            channels,
            scheduled_at AS "scheduledAt",
            expires_at AS "expiresAt",
+           COALESCE(recurrence_rule, 'none') AS "recurrenceRule",
+           opened_count AS "openedCount",
            delivery_status AS "deliveryStatus",
            sent_count AS "sentCount",
            failed_count AS "failedCount",
@@ -1984,14 +2006,20 @@ export async function handleDatabaseAdminRequest(params: {
           : "active",
       };
 
+      const recurrenceRule = ["daily", "weekly", "monthly"].includes(
+        String(body.recurrenceRule || "").toLowerCase()
+      )
+        ? String(body.recurrenceRule).toLowerCase()
+        : "none";
+
       await dbQuery(
         `INSERT INTO notification_campaigns (
            id, title, message, type, audience, target_user_ids, audience_config,
            deep_link, image_url, priority, channels, scheduled_at, expires_at,
-           delivery_status, created_by
+           recurrence_rule, delivery_status, created_by
          ) VALUES (
            $1, $2, $3, $4, $5, $6::jsonb, $7::jsonb,
-           $8, $9, $10, $11::jsonb, $12, $13, $14, $15
+           $8, $9, $10, $11::jsonb, $12, $13, $14, $15, $16
          )`,
         [
           cmpId,
@@ -2007,6 +2035,7 @@ export async function handleDatabaseAdminRequest(params: {
           JSON.stringify(channels),
           body.scheduledAt || null,
           body.expiresAt || null,
+          recurrenceRule,
           initialStatus,
           admin.id,
         ]
@@ -2088,21 +2117,42 @@ export async function handleDatabaseAdminRequest(params: {
         return { status: 409, error: "Only unsent scheduled campaigns can be edited." };
       }
 
+      const nextRecurrence =
+        body.recurrenceRule !== undefined
+          ? ["daily", "weekly", "monthly"].includes(String(body.recurrenceRule).toLowerCase())
+            ? String(body.recurrenceRule).toLowerCase()
+            : "none"
+          : null;
+
       await dbQuery(
         `UPDATE notification_campaigns
          SET title = COALESCE($1, title),
              message = COALESCE($2, message),
              deep_link = COALESCE($3, deep_link),
-             scheduled_at = COALESCE($4, scheduled_at)
-         WHERE id = $5`,
+             image_url = COALESCE($4, image_url),
+             priority = COALESCE($5, priority),
+             scheduled_at = COALESCE($6, scheduled_at),
+             recurrence_rule = COALESCE($7, recurrence_rule)
+         WHERE id = $8`,
         [
           body.title ? String(body.title).trim() : null,
           body.message ? String(body.message).trim() : null,
-          body.deepLink !== undefined ? String(body.deepLink).trim() : null,
+          body.deepLink !== undefined ? String(body.deepLink).trim() || null : null,
+          body.imageUrl !== undefined ? String(body.imageUrl).trim() || null : null,
+          body.priority ? String(body.priority) : null,
           body.scheduledAt ?? null,
+          nextRecurrence,
           id,
         ]
       );
+      await recordAdminAuditLog({
+        admin,
+        action: "notifications.edit_scheduled",
+        targetType: "notification_campaign",
+        targetId: id,
+        newValue: body,
+        ipAddress,
+      });
       return { status: 200, data: { updated: true } };
     }
 

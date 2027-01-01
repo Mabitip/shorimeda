@@ -145,6 +145,21 @@ export async function sendFcmPushMessage(
               },
             },
           },
+          webpush: {
+            headers: {
+              Urgency: isHigh ? "high" : "normal",
+            },
+            notification: {
+              title: req.title.slice(0, 120),
+              body: req.body.slice(0, 180),
+              icon: "/icons/Icon-192.png",
+              image: req.imageUrl || undefined,
+              requireInteraction: req.priority === "urgent",
+            },
+            fcmOptions: {
+              link: req.data.deepLink ? `/#${req.data.deepLink}` : "/#/notifications",
+            },
+          },
         });
         return {
           ok: true,

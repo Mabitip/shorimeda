@@ -1,4 +1,3 @@
-import 'package:cached_network_image/cached_network_image.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
@@ -6,6 +5,7 @@ import '../../core/theme/shiromeda_palette.dart';
 import '../../core/utils/formatters.dart';
 import '../../models/order_model.dart';
 import '../../providers/orders_provider.dart';
+import '../../widgets/shiromeda_image.dart';
 import '../../widgets/state_views.dart';
 
 class MyOrdersScreen extends ConsumerStatefulWidget {
@@ -178,10 +178,12 @@ class _OrderCard extends StatelessWidget {
                 child: SizedBox(
                   width: 68,
                   height: 68,
-                  child: order.productImage != null
-                      ? CachedNetworkImage(
-                          imageUrl: order.productImage!,
+                  child: order.productImage != null &&
+                          order.productImage!.isNotEmpty
+                      ? ShiromedaImage(
+                          source: order.productImage,
                           fit: BoxFit.cover,
+                          memCacheWidth: 160,
                         )
                       : Container(
                           color: palette.inputBackground,

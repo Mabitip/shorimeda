@@ -43,11 +43,11 @@ export async function POST(req: NextRequest) {
     ? rawIdentifier
     : normalizeEthiopianPhone(rawIdentifier);
 
-  const res = await dbQuery<DbMarketplaceUserRow>(
+  const res = await dbQuery<DbMarketplaceUserRow & { last_login_ua?: string | null }>(
     `SELECT
        u.id, u.full_name, u.username, u.email, u.phone, u.password_hash,
        u.avatar_url, u.location, u.status, u.is_verified,
-       u.wallet_balance_etb, u.created_at,
+       u.wallet_balance_etb, u.created_at, u.last_login_ua,
        (SELECT COUNT(*)::int FROM products p WHERE p.seller_id = u.id) AS listings_count,
        (SELECT COUNT(*)::int FROM orders o WHERE o.seller_id = u.id OR o.customer_id = u.id) AS sales_and_rentals_count
      FROM users u
@@ -80,17 +80,28 @@ export async function POST(req: NextRequest) {
   }
 
   const tokens = issueUserTokens({ id: user.id, email: user.email });
+  const userAgent = (req.headers.get("user-agent") || "Unknown device").slice(0, 120);
+  const ip = (req.headers.get("x-forwarded-for") || "").split(",")[0]?.trim() || "";
+  const isNewDevice = !user.last_login_ua || user.last_login_ua !== userAgent;
+
+  await dbQuery(
+    `UPDATE users SET last_login_at = NOW(), last_login_ua = $2, last_login_ip = $3 WHERE id = $1`,
+    [user.id, userAgent, ip || null]
+  ).catch(() => {});
+
   const hourBucket = Math.floor(Date.now() / (1000 * 60 * 60));
-  void dispatchUserNotification({
-    userId: user.id,
-    type: "account_login",
-    category: "system",
-    priority: "normal",
-    title: "New Sign-In Detected",
-    body: "Your Shiromeda account was signed in. Review Account Security if this wasn't you.",
-    deepLink: "/settings/security",
-    eventKey: `login_${user.id}_${hourBucket}`,
-  });
+  if (isNewDevice) {
+    void dispatchUserNotification({
+      userId: user.id,
+      type: "account_login",
+      category: "system",
+      priority: "high",
+      title: "Login from New Device Detected",
+      body: `Signed in from ${userAgent.split("(")[0]?.trim() || "a new device"}. Review Account Security if this wasn't you.`,
+      deepLink: "/settings/security",
+      eventKey: `login_${user.id}_${hourBucket}`,
+    });
+  }
   const response = NextResponse.json({
     data: {
       ...tokens,

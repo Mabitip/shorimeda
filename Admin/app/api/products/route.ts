@@ -1,9 +1,14 @@
 import crypto from "node:crypto";
 import { NextRequest, NextResponse } from "next/server";
-import { dbQuery, isDatabaseConfigured } from "@/lib/db/pool";
+import { dbQuery, getPool, isDatabaseConfigured } from "@/lib/db/pool";
 import { corsPreflight, withCors } from "@/lib/api/cors";
+import { authenticateMarketplaceUser } from "@/lib/auth/user-token";
 import { getOrLoadCached, invalidateAllPublicMarketplaceCache } from "@/lib/cache/server-cache";
-import { dispatchUserNotification } from "@/lib/notifications/notification-service";
+import { getUserPostingAllowance } from "@/lib/listings/posting-policy";
+import {
+  dispatchUserNotification,
+  notifyInterestedUsersForProduct,
+} from "@/lib/notifications/notification-service";
 import {
   normalizeListingTypeParam,
   PRODUCT_CARD_SELECT,
@@ -126,13 +131,30 @@ export async function GET(req: NextRequest) {
 
 export async function POST(req: NextRequest) {
   if (!isDatabaseConfigured()) {
-    return NextResponse.json({ error: "Database not configured." }, { status: 503 });
+    return withCors(
+      req,
+      NextResponse.json({ error: "Database not configured." }, { status: 503 })
+    );
+  }
+
+  const user = await authenticateMarketplaceUser(req);
+  if (!user) {
+    return withCors(
+      req,
+      NextResponse.json(
+        { code: "UNAUTHORIZED", error: "Authentication required to post products." },
+        { status: 401 }
+      )
+    );
   }
 
   const raw = await req.json().catch(() => null);
   const validated = validateProductMutation({
     ...(raw && typeof raw === "object" ? raw : {}),
     price: raw?.price ?? raw?.priceEtb,
+    region: raw?.region ?? raw?.locationDetails?.region ?? null,
+    city: raw?.city ?? raw?.locationDetails?.city ?? null,
+    subCity: raw?.subCity ?? raw?.locationDetails?.subCity ?? null,
     location:
       raw?.location ??
       raw?.locationDetails?.displayLocation ??
@@ -140,72 +162,197 @@ export async function POST(req: NextRequest) {
   });
 
   if (!validated.ok) {
-    return NextResponse.json({ error: validated.error }, { status: 400 });
+    return withCors(req, NextResponse.json({ error: validated.error }, { status: 400 }));
   }
 
   const d = validated.data;
-  const sellerRes = await dbQuery<{ id: string }>(
-    `SELECT id FROM users WHERE status = 'active' ORDER BY created_at ASC LIMIT 1`
+  const sellerId = user.id;
+  const idempotencyKey =
+    req.headers.get("idempotency-key")?.trim() ||
+    (typeof raw?.idempotencyKey === "string" ? raw.idempotencyKey.trim() : "") ||
+    null;
+  const confirmWalletDeduction = Boolean(raw?.confirmWalletDeduction);
+  const requestedStatus = raw?.status === "draft" ? "draft" : null;
+
+  // Resolve valid category ID (matches canonical categories or falls back safely)
+  const catRes = await dbQuery<{ id: string }>(
+    `SELECT id FROM categories
+     WHERE id = $1 OR LOWER(slug) = LOWER($1) OR LOWER(name) = LOWER($1)
+     LIMIT 1`,
+    [d.categoryId]
   );
-  const sellerId = String(raw?.sellerId || raw?.userId || sellerRes.rows[0]?.id || "");
-  if (!sellerId) {
-    return NextResponse.json(
-      { error: "Seller account is required to publish products." },
-      { status: 400 }
+  let resolvedCategoryId = catRes.rows[0]?.id;
+  if (!resolvedCategoryId) {
+    const fallbackCat = await dbQuery<{ id: string }>(
+      `SELECT id FROM categories WHERE is_active = TRUE ORDER BY sort_order ASC LIMIT 1`
+    );
+    resolvedCategoryId = fallbackCat.rows[0]?.id;
+  }
+  if (!resolvedCategoryId) {
+    return withCors(
+      req,
+      NextResponse.json({ error: "No active category configured." }, { status: 400 })
     );
   }
 
-  // Respect system approval policy when creating new user listings
+  // Users can publish directly without moderator approval unless explicitly enabled in system_settings
   const settingsRes = await dbQuery<{ marketplace: { requireProductApproval?: boolean } }>(
     `SELECT marketplace FROM system_settings WHERE id = 'default' LIMIT 1`
   );
-  const requiresApproval = settingsRes.rows[0]?.marketplace?.requireProductApproval ?? true;
-  const initialStatus = requiresApproval ? "pending" : "active";
+  const requiresApproval = settingsRes.rows[0]?.marketplace?.requireProductApproval === true;
+  const initialStatus = requestedStatus ?? (requiresApproval ? "pending" : "active");
 
-  const id = `prd-${crypto.randomUUID().slice(0, 8)}`;
-  await dbQuery(
-    `INSERT INTO products (
-       id, title, description, price_etb, currency, listing_type, rent_period,
-       security_deposit, minimum_rental_duration, maximum_rental_duration, rental_terms,
-       delivery_options, availability_status, category_id, seller_id,
-       location, region, city, sub_city, condition, quantity, sizes, colors,
-       images, thumbnail_url, status
-     ) VALUES (
-       $1, $2, $3, $4, $5, $6, $7,
-       $8, $9, $10, $11,
-       $12, $13, $14, $15,
-       $16, $17, $18, $19, $20, $21, $22::jsonb, $23::jsonb,
-       $24::jsonb, $25, $26
-     )`,
-    [
-      id,
-      d.title,
-      d.description,
-      d.price,
-      d.currency,
-      d.listingType,
-      d.rentPeriod,
-      d.securityDeposit,
-      d.minimumRentalDuration,
-      d.maximumRentalDuration,
-      d.rentalTerms,
-      d.deliveryOptions,
-      d.availabilityStatus,
-      d.categoryId,
-      sellerId,
-      d.location,
-      d.region,
-      d.city,
-      d.subCity,
-      d.condition,
-      d.quantity,
-      JSON.stringify(d.sizes),
-      JSON.stringify(d.colors),
-      JSON.stringify(d.images),
-      d.images[0] ?? null,
-      initialStatus,
-    ]
-  );
+  const client = await getPool().connect();
+  let createdProductId = "";
+  let feeDeducted = 0;
+
+  try {
+    await client.query("BEGIN");
+
+    if (idempotencyKey) {
+      const dup = await client.query<{ id: string }>(
+        `SELECT id FROM products WHERE seller_id = $1 AND idempotency_key = $2 LIMIT 1`,
+        [sellerId, idempotencyKey]
+      );
+      if (dup.rows[0]) {
+        await client.query("COMMIT");
+        const existing = await dbQuery(
+          `SELECT ${PRODUCT_PUBLIC_SELECT}
+           FROM products p
+           JOIN categories c ON c.id = p.category_id
+           JOIN users u ON u.id = p.seller_id
+           WHERE p.id = $1 LIMIT 1`,
+          [dup.rows[0].id]
+        );
+        return withCors(req, NextResponse.json({ data: existing.rows[0] }, { status: 200 }));
+      }
+    }
+
+    // Lock user row to prevent concurrent free-post or wallet-balance race conditions
+    await client.query(`SELECT id FROM users WHERE id = $1 FOR UPDATE`, [sellerId]);
+    const allowance = await getUserPostingAllowance(sellerId, client);
+
+    if (requestedStatus !== "draft" && allowance.remainingFreeToday <= 0) {
+      feeDeducted = allowance.paidPostFeeEtb;
+      if (!confirmWalletDeduction) {
+        await client.query("ROLLBACK");
+        return withCors(
+          req,
+          NextResponse.json(
+            {
+              code: "WALLET_CONFIRMATION_REQUIRED",
+              error: `Daily free posts (0/${allowance.dailyFreeLimit}) used. Confirm wallet deduction of ${feeDeducted} ETB to publish.`,
+            },
+            { status: 400 }
+          )
+        );
+      }
+
+      if (allowance.walletBalanceEtb < feeDeducted) {
+        await client.query("ROLLBACK");
+        void dispatchUserNotification({
+          userId: sellerId,
+          type: "insufficient_balance_listing",
+          category: "wallet",
+          priority: "high",
+          title: "Top up needed to publish listing",
+          body: `You need ${feeDeducted} ETB to publish "${d.title}". Your balance is ${allowance.walletBalanceEtb} ETB.`,
+          deepLink: "/wallet/top-up",
+          eventKey: `insuff_bal_${sellerId}_${Math.floor(Date.now() / (10 * 60 * 1000))}`,
+        });
+        return withCors(
+          req,
+          NextResponse.json(
+            {
+              code: "INSUFFICIENT_BALANCE",
+              error: `Insufficient wallet balance (${allowance.walletBalanceEtb} ETB) for ${feeDeducted} ETB posting fee.`,
+            },
+            { status: 402 }
+          )
+        );
+      }
+
+      await client.query(
+        `UPDATE users SET wallet_balance_etb = wallet_balance_etb - $2 WHERE id = $1`,
+        [sellerId, feeDeducted]
+      );
+      await client.query(
+        `INSERT INTO wallet_transactions (id, user_id, type, amount_etb, status, description, idempotency_key)
+         VALUES ($1, $2, 'post_deduction', $3, 'successful', $4, $5)`,
+        [
+          `wtx-${crypto.randomUUID().slice(0, 8)}`,
+          sellerId,
+          feeDeducted,
+          `Additional listing posting fee: ${d.title}`,
+          idempotencyKey ? `post_${idempotencyKey}` : null,
+        ]
+      );
+    }
+
+    createdProductId = `prd-${crypto.randomUUID().slice(0, 8)}`;
+    await client.query(
+      `INSERT INTO products (
+         id, title, description, price_etb, currency, listing_type, rent_period,
+         security_deposit, minimum_rental_duration, maximum_rental_duration, rental_terms,
+         delivery_options, availability_status, category_id, seller_id,
+         location, region, city, sub_city, condition, quantity, sizes, colors,
+         brand, material, target_audience, product_type, seller_phone,
+         images, thumbnail_url, status, idempotency_key
+       ) VALUES (
+         $1, $2, $3, $4, $5, $6, $7,
+         $8, $9, $10, $11,
+         $12, $13, $14, $15,
+         $16, $17, $18, $19, $20, $21, $22::jsonb, $23::jsonb,
+         $24, $25, $26, $27, $28,
+         $29::jsonb, $30, $31, $32
+       )`,
+      [
+        createdProductId,
+        d.title,
+        d.description,
+        d.price,
+        d.currency,
+        d.listingType,
+        d.rentPeriod,
+        d.securityDeposit,
+        d.minimumRentalDuration,
+        d.maximumRentalDuration,
+        d.rentalTerms,
+        d.deliveryOptions,
+        d.availabilityStatus,
+        resolvedCategoryId,
+        sellerId,
+        d.location,
+        d.region,
+        d.city,
+        d.subCity,
+        d.condition,
+        d.quantity,
+        JSON.stringify(d.sizes),
+        JSON.stringify(d.colors),
+        d.brand,
+        d.material,
+        d.targetAudience,
+        d.productType,
+        d.sellerPhone,
+        JSON.stringify(d.images),
+        d.images[0] ?? null,
+        initialStatus,
+        idempotencyKey,
+      ]
+    );
+
+    await client.query("COMMIT");
+  } catch (err) {
+    await client.query("ROLLBACK").catch(() => {});
+    console.error("[POST /api/products]", err);
+    return withCors(
+      req,
+      NextResponse.json({ error: "Failed to publish product." }, { status: 500 })
+    );
+  } finally {
+    client.release();
+  }
 
   const created = await dbQuery(
     `SELECT ${PRODUCT_PUBLIC_SELECT}
@@ -213,7 +360,7 @@ export async function POST(req: NextRequest) {
      JOIN categories c ON c.id = p.category_id
      JOIN users u ON u.id = p.seller_id
      WHERE p.id = $1 LIMIT 1`,
-    [id]
+    [createdProductId]
   );
 
   void dispatchUserNotification({
@@ -229,11 +376,39 @@ export async function POST(req: NextRequest) {
         ? `"${d.title}" is now live in the marketplace.`
         : `"${d.title}" was submitted and is awaiting moderation approval.`,
     targetType: "product",
-    targetId: id,
+    targetId: createdProductId,
     deepLink: "/my-products",
-    eventKey: `prod_create_${id}`,
+    eventKey: `prod_create_${createdProductId}`,
   });
 
+  if (feeDeducted > 0) {
+    void dispatchUserNotification({
+      userId: sellerId,
+      type: "posting_fee_deducted",
+      category: "wallet",
+      title: "Posting fee deducted",
+      body: `${feeDeducted} ETB was deducted from your wallet for publishing "${d.title}".`,
+      targetType: "product",
+      targetId: createdProductId,
+      deepLink: "/wallet",
+      eventKey: `prod_fee_${createdProductId}`,
+    });
+  }
+
+  if (initialStatus === "active") {
+    void notifyInterestedUsersForProduct({
+      productId: createdProductId,
+      sellerId,
+      categoryId: resolvedCategoryId,
+      title: d.title,
+      listingType: d.listingType,
+      imageUrl: d.images[0] ?? null,
+    });
+  }
+
   invalidateAllPublicMarketplaceCache();
-  return withCors(req, NextResponse.json({ data: created.rows[0] }, { status: 201 }));
+  return withCors(
+    req,
+    NextResponse.json({ data: created.rows[0] }, { status: 201 })
+  );
 }

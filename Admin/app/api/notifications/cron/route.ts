@@ -1,7 +1,10 @@
 import { NextRequest, NextResponse } from "next/server";
 import { isDatabaseConfigured } from "@/lib/db/pool";
 import { requireAdminSession } from "@/lib/auth/session";
-import { processDueScheduledCampaigns } from "@/lib/notifications/notification-service";
+import {
+  processDueScheduledCampaigns,
+  runNotificationLifecycleSweeps,
+} from "@/lib/notifications/notification-service";
 
 /** Triggers due scheduled notification campaigns via CRON_SECRET or an authorized admin session. */
 async function handleCron(req: NextRequest) {
@@ -26,8 +29,11 @@ async function handleCron(req: NextRequest) {
     }
   }
 
-  const result = await processDueScheduledCampaigns();
-  return NextResponse.json({ data: result });
+  const [campaigns, sweeps] = await Promise.all([
+    processDueScheduledCampaigns(),
+    runNotificationLifecycleSweeps(),
+  ]);
+  return NextResponse.json({ data: { campaigns, sweeps } });
 }
 
 export const GET = handleCron;

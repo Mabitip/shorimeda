@@ -51,13 +51,18 @@ class SettingsRepository {
       ApiEndpoints.userSettings,
       data: settings.toJson(),
     );
-    await _api
+    final prefRes = await _api
         .patch<Map<String, dynamic>>(
           ApiEndpoints.notificationPreferences,
           data: settings.toNotificationPrefsPayload(),
         )
         .catchError((_) => res);
-    final updated = UserSettingsModel.fromJson(res.data ?? settings.toJson());
+    final merged = <String, dynamic>{
+      ...settings.toJson(),
+      ...JsonHelpers.unwrapData(res.data),
+      ...JsonHelpers.unwrapData(prefRes.data),
+    };
+    final updated = UserSettingsModel.fromJson(merged);
     await _cache.cacheSettings(updated.toJson());
     return updated;
   }

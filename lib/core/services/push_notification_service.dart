@@ -39,6 +39,7 @@ class ForegroundNotificationEvent {
     required this.priority,
     required this.deepLink,
     this.notificationId,
+    this.imageUrl,
   });
 
   final String title;
@@ -47,6 +48,7 @@ class ForegroundNotificationEvent {
   final String priority;
   final String deepLink;
   final String? notificationId;
+  final String? imageUrl;
 }
 
 /// Manages Firebase Cloud Messaging permissions, Android notification channels,
@@ -107,12 +109,26 @@ class PushNotificationService {
 
   bool _initialized = false;
   String? _currentToken;
+  final Set<String> _recentBannerIds = <String>{};
   final StreamController<ForegroundNotificationEvent> _bannerController =
       StreamController<ForegroundNotificationEvent>.broadcast();
 
   String? get currentToken => _currentToken;
   Stream<ForegroundNotificationEvent> get foregroundBannerStream =>
       _bannerController.stream;
+
+  /// Emits a foreground banner once per notificationId across FCM + SSE channels.
+  void emitForegroundBannerIfNew(ForegroundNotificationEvent event) {
+    final id = event.notificationId?.trim();
+    if (id != null && id.isNotEmpty) {
+      if (_recentBannerIds.contains(id)) return;
+      _recentBannerIds.add(id);
+      if (_recentBannerIds.length > 80) {
+        _recentBannerIds.remove(_recentBannerIds.first);
+      }
+    }
+    _bannerController.add(event);
+  }
 
   static String? extractDeepLink(RemoteMessage message) {
     final data = message.data;
@@ -217,6 +233,7 @@ class PushNotificationService {
     required Future<void> Function(String fcmToken) onTokenReady,
     required void Function(RemoteMessage message) onForegroundMessage,
     void Function(String deepLink)? onNotificationOpened,
+    bool requestIfNotDetermined = false,
   }) async {
     if (_initialized) return;
     try {
@@ -236,13 +253,23 @@ class PushNotificationService {
         sound: true,
       );
 
-      final settings = await messaging.requestPermission(
-        alert: true,
-        badge: true,
-        sound: true,
-      );
+      final settings = await messaging.getNotificationSettings();
       if (settings.authorizationStatus == AuthorizationStatus.denied) {
         return;
+      }
+
+      if (settings.authorizationStatus == AuthorizationStatus.notDetermined) {
+        if (!requestIfNotDetermined) {
+          return;
+        }
+        final asked = await messaging.requestPermission(
+          alert: true,
+          badge: true,
+          sound: true,
+        );
+        if (asked.authorizationStatus == AuthorizationStatus.denied) {
+          return;
+        }
       }
 
       // ignore: deprecated_member_use
@@ -264,7 +291,7 @@ class PushNotificationService {
         final body =
             msg.notification?.body ?? msg.data['body']?.toString() ?? '';
         if (title.isNotEmpty) {
-          _bannerController.add(
+          emitForegroundBannerIfNew(
             ForegroundNotificationEvent(
               title: title,
               body: body,
@@ -272,6 +299,8 @@ class PushNotificationService {
               priority: msg.data['priority']?.toString() ?? 'normal',
               deepLink: extractDeepLink(msg) ?? '/notifications',
               notificationId: msg.data['notificationId']?.toString(),
+              imageUrl: msg.notification?.android?.imageUrl ??
+                  msg.data['imageUrl']?.toString(),
             ),
           );
         }

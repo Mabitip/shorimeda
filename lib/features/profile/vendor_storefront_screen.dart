@@ -1,4 +1,4 @@
-import 'package:cached_network_image/cached_network_image.dart';
+import '../../widgets/shiromeda_image.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -358,7 +358,7 @@ class _VendorStorefrontScreenState extends ConsumerState<VendorStorefrontScreen>
                                   backgroundColor: palette.greenSoft,
                                   backgroundImage: seller.avatarUrl != null &&
                                           seller.avatarUrl!.isNotEmpty
-                                      ? CachedNetworkImageProvider(
+                                      ? shiromedaImageProvider(
                                           seller.avatarUrl!,
                                         )
                                       : null,

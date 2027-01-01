@@ -46,6 +46,7 @@ class _NoopPushService extends PushNotificationService {
     required Future<void> Function(String token) onTokenReady,
     required void Function(RemoteMessage message) onForegroundMessage,
     void Function(String deepLink)? onNotificationOpened,
+    bool requestIfNotDetermined = false,
   }) async {}
 }
 

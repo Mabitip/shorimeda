@@ -1,6 +1,7 @@
 import crypto from "node:crypto";
 import fs from "node:fs/promises";
 import path from "node:path";
+import { readUploadedMedia, saveUploadedMedia } from "@/lib/media/media-store";
 
 const PRIVATE_RECEIPT_ROOT = path.resolve(process.cwd(), ".private-receipts");
 const MAX_RECEIPT_BYTES = 8 * 1024 * 1024; // 8 MB
@@ -129,14 +130,25 @@ export function validateReceiptBuffer(buffer: Buffer): ValidatedReceiptFile {
 export async function savePrivateReceiptFile(
   file: ValidatedReceiptFile
 ): Promise<string> {
-  const now = new Date();
-  const folder = `${now.getUTCFullYear()}${String(now.getUTCMonth() + 1).padStart(2, "0")}`;
-  const fileName = `rec-${crypto.randomUUID()}.${file.ext}`;
-  const relKey = `${folder}/${fileName}`;
-  const absPath = resolvePrivateReceiptPath(relKey);
-  await fs.mkdir(path.dirname(absPath), { recursive: true });
-  await fs.writeFile(absPath, file.buffer);
-  return relKey;
+  try {
+    const stored = await saveUploadedMedia({
+      ownerId: null,
+      scope: "private_receipt",
+      mimeType: file.mimeType,
+      fileName: `receipt.${file.ext}`,
+      buffer: file.buffer,
+    });
+    return `db:${stored.id}`;
+  } catch {
+    const now = new Date();
+    const folder = `${now.getUTCFullYear()}${String(now.getUTCMonth() + 1).padStart(2, "0")}`;
+    const fileName = `rec-${crypto.randomUUID()}.${file.ext}`;
+    const relKey = `${folder}/${fileName}`;
+    const absPath = resolvePrivateReceiptPath(relKey);
+    await fs.mkdir(path.dirname(absPath), { recursive: true });
+    await fs.writeFile(absPath, file.buffer);
+    return relKey;
+  }
 }
 
 export function resolvePrivateReceiptPath(storageKey: string): string {
@@ -154,6 +166,12 @@ export function resolvePrivateReceiptPath(storageKey: string): string {
 export async function readPrivateReceiptFile(
   storageKey: string
 ): Promise<Buffer | null> {
+  if (storageKey.startsWith("db:")) {
+    const id = storageKey.slice(3);
+    const media = await readUploadedMedia(id, true).catch(() => null);
+    if (media) return media.content;
+    return null;
+  }
   try {
     const absPath = resolvePrivateReceiptPath(storageKey);
     return await fs.readFile(absPath);

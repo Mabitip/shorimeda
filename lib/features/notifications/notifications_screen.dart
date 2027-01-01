@@ -6,6 +6,7 @@ import '../../core/utils/formatters.dart';
 import '../../models/notification_model.dart';
 import '../../providers/auth_provider.dart';
 import '../../providers/notifications_provider.dart';
+import '../../widgets/shiromeda_image.dart';
 import '../../widgets/skeleton_loader.dart';
 import '../../widgets/state_views.dart';
 
@@ -406,11 +407,43 @@ class _NotificationCard extends StatelessWidget {
           child: Row(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              CircleAvatar(
-                radius: 20,
-                backgroundColor: color.withValues(alpha: 0.12),
-                child: Icon(icon, color: color, size: 20),
-              ),
+              if (item.imageUrl != null && item.imageUrl!.trim().isNotEmpty)
+                Stack(
+                  clipBehavior: Clip.none,
+                  children: [
+                    ClipRRect(
+                      borderRadius: BorderRadius.circular(20),
+                      child: SizedBox(
+                        width: 40,
+                        height: 40,
+                        child: ShiromedaImage(
+                          source: item.imageUrl,
+                          fit: BoxFit.cover,
+                          memCacheWidth: 96,
+                        ),
+                      ),
+                    ),
+                    Positioned(
+                      right: -3,
+                      bottom: -3,
+                      child: Container(
+                        padding: const EdgeInsets.all(3),
+                        decoration: BoxDecoration(
+                          color: palette.cardBackground,
+                          shape: BoxShape.circle,
+                          border: Border.all(color: palette.border),
+                        ),
+                        child: Icon(icon, color: color, size: 11),
+                      ),
+                    ),
+                  ],
+                )
+              else
+                CircleAvatar(
+                  radius: 20,
+                  backgroundColor: color.withValues(alpha: 0.12),
+                  child: Icon(icon, color: color, size: 20),
+                ),
               const SizedBox(width: 12),
               Expanded(
                 child: Column(
@@ -429,6 +462,27 @@ class _NotificationCard extends StatelessWidget {
                             ),
                           ),
                         ),
+                        if (item.priority == 'urgent') ...[
+                          Container(
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 6,
+                              vertical: 2,
+                            ),
+                            decoration: BoxDecoration(
+                              color: palette.error.withValues(alpha: 0.12),
+                              borderRadius: BorderRadius.circular(6),
+                            ),
+                            child: Text(
+                              'URGENT',
+                              style: TextStyle(
+                                fontSize: 9.5,
+                                fontWeight: FontWeight.w700,
+                                color: palette.error,
+                              ),
+                            ),
+                          ),
+                          const SizedBox(width: 6),
+                        ],
                         if (!item.isRead)
                           Container(
                             width: 8,
@@ -447,7 +501,7 @@ class _NotificationCard extends StatelessWidget {
                     ),
                     const SizedBox(height: 6),
                     Text(
-                      '${item.category.toUpperCase()} • ${Formatters.dateTimeShort(item.createdAt)}',
+                      '${item.category.toUpperCase()} • ${Formatters.relativeTime(item.createdAt)}',
                       style: TextStyle(
                         fontSize: 11,
                         color: palette.mutedText,

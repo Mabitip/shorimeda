@@ -6,6 +6,7 @@ import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:uuid/uuid.dart';
 import '../core/network/api_exception.dart';
+import '../core/utils/local_media_helper.dart';
 import '../models/chat_models.dart';
 import '../repositories/chat_repository.dart';
 import 'auth_provider.dart';
@@ -692,18 +693,28 @@ class ChatThreadNotifier extends Notifier<ChatThreadState> {
     }
   }
 
+  DateTime? _lastTypingSentAt;
+
   void notifyTyping() {
-    ref
-        .read(chatRepositoryProvider)
-        .updateConversationState(conversationId, isTyping: true)
-        .catchError((_) => state.conversation!);
+    final now = DateTime.now();
+    if (_lastTypingSentAt == null ||
+        now.difference(_lastTypingSentAt!).inMilliseconds >= 2000) {
+      _lastTypingSentAt = now;
+      unawaited(_setTypingFlag(true));
+    }
     _typingClearTimer?.cancel();
     _typingClearTimer = Timer(const Duration(seconds: 4), () {
-      ref
-          .read(chatRepositoryProvider)
-          .updateConversationState(conversationId, isTyping: false)
-          .catchError((_) => state.conversation!);
+      _lastTypingSentAt = null;
+      unawaited(_setTypingFlag(false));
     });
+  }
+
+  Future<void> _setTypingFlag(bool isTyping) async {
+    try {
+      await ref
+          .read(chatRepositoryProvider)
+          .updateConversationState(conversationId, isTyping: isTyping);
+    } catch (_) {}
   }
 
   Future<void> sendTextOrImages({
@@ -787,8 +798,8 @@ class ChatThreadNotifier extends Notifier<ChatThreadState> {
       var attachments = msg.attachments;
       if (msg.localAttachmentPaths.isNotEmpty && attachments.isEmpty) {
         final files = msg.localAttachmentPaths
+            .where(LocalMediaHelper.existsSync)
             .map(File.new)
-            .where((f) => f.existsSync())
             .toList();
         if (files.isNotEmpty) {
           attachments = await repo.uploadChatAttachments(

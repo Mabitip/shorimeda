@@ -51,6 +51,74 @@ class _TibebPainter extends CustomPainter {
   final double cellSize;
   final bool vertical;
 
+  static final Map<String, _TibebGeometry> _geometryCache = {};
+
+  _TibebGeometry _resolveGeometry(Size size) {
+    final w = size.width.round();
+    final h = size.height.round();
+    final key = '$w|$h|${cellSize.toStringAsFixed(1)}';
+    final existing = _geometryCache[key];
+    if (existing != null) return existing;
+
+    final cols = (size.width / cellSize).ceil().clamp(1, 24);
+    final rows = (size.height / cellSize).ceil().clamp(1, 24);
+
+    final outerPath = Path();
+    final midPath = Path();
+    final fillPath = Path();
+
+    final half = cellSize * 0.36;
+    final midHalf = half * 0.68;
+    final innerHalf = half * 0.34;
+
+    for (var r = 0; r < rows; r++) {
+      final cy = r * cellSize + cellSize * 0.5;
+      for (var c = 0; c < cols; c++) {
+        final cx = c * cellSize + cellSize * 0.5;
+
+        outerPath
+          ..moveTo(cx, cy - half)
+          ..lineTo(cx + half, cy)
+          ..lineTo(cx, cy + half)
+          ..lineTo(cx - half, cy)
+          ..close();
+
+        midPath
+          ..moveTo(cx, cy - midHalf)
+          ..lineTo(cx + midHalf, cy)
+          ..lineTo(cx, cy + midHalf)
+          ..lineTo(cx - midHalf, cy)
+          ..close();
+
+        fillPath
+          ..moveTo(cx, cy - innerHalf)
+          ..lineTo(cx + innerHalf, cy)
+          ..lineTo(cx, cy + innerHalf)
+          ..lineTo(cx - innerHalf, cy)
+          ..close();
+
+        if ((r + c).isEven) {
+          fillPath
+            ..moveTo(cx - half * 0.9, cy - half * 0.9)
+            ..lineTo(cx - half * 0.55, cy - half * 0.9)
+            ..lineTo(cx - half * 0.9, cy - half * 0.55)
+            ..close();
+        }
+      }
+    }
+
+    if (_geometryCache.length > 16) {
+      _geometryCache.clear();
+    }
+    final built = _TibebGeometry(
+      outerPath: outerPath,
+      midPath: midPath,
+      fillPath: fillPath,
+    );
+    _geometryCache[key] = built;
+    return built;
+  }
+
   @override
   void paint(Canvas canvas, Size size) {
     final strokePaint = Paint()
@@ -84,55 +152,10 @@ class _TibebPainter extends CustomPainter {
       );
     }
 
-    final cols = (size.width / cellSize).ceil().clamp(1, 36);
-    final rows = (size.height / cellSize).ceil().clamp(1, 36);
-
-    for (var r = 0; r < rows; r++) {
-      for (var c = 0; c < cols; c++) {
-        final cx = c * cellSize + cellSize * 0.5;
-        final cy = r * cellSize + cellSize * 0.5;
-        final half = cellSize * 0.36;
-
-        // Outer Ethiopian diamond
-        final outer = Path()
-          ..moveTo(cx, cy - half)
-          ..lineTo(cx + half, cy)
-          ..lineTo(cx, cy + half)
-          ..lineTo(cx - half, cy)
-          ..close();
-        canvas.drawPath(outer, strokePaint);
-
-        // Mid woven diamond
-        final midHalf = half * 0.68;
-        final mid = Path()
-          ..moveTo(cx, cy - midHalf)
-          ..lineTo(cx + midHalf, cy)
-          ..lineTo(cx, cy + midHalf)
-          ..lineTo(cx - midHalf, cy)
-          ..close();
-        canvas.drawPath(mid, accentStroke);
-
-        // Inner solid diamond jewel
-        final innerHalf = half * 0.34;
-        final inner = Path()
-          ..moveTo(cx, cy - innerHalf)
-          ..lineTo(cx + innerHalf, cy)
-          ..lineTo(cx, cy + innerHalf)
-          ..lineTo(cx - innerHalf, cy)
-          ..close();
-        canvas.drawPath(inner, fillPaint);
-
-        // Alternating corner weaver triangles
-        if ((r + c).isEven) {
-          final tri = Path()
-            ..moveTo(cx - half * 0.9, cy - half * 0.9)
-            ..lineTo(cx - half * 0.55, cy - half * 0.9)
-            ..lineTo(cx - half * 0.9, cy - half * 0.55)
-            ..close();
-          canvas.drawPath(tri, fillPaint);
-        }
-      }
-    }
+    final geom = _resolveGeometry(size);
+    canvas.drawPath(geom.outerPath, strokePaint);
+    canvas.drawPath(geom.midPath, accentStroke);
+    canvas.drawPath(geom.fillPath, fillPaint);
   }
 
   @override
@@ -141,6 +164,18 @@ class _TibebPainter extends CustomPainter {
       oldDelegate.secondaryColor != secondaryColor ||
       oldDelegate.cellSize != cellSize ||
       oldDelegate.vertical != vertical;
+}
+
+class _TibebGeometry {
+  const _TibebGeometry({
+    required this.outerPath,
+    required this.midPath,
+    required this.fillPath,
+  });
+
+  final Path outerPath;
+  final Path midPath;
+  final Path fillPath;
 }
 
 /// Thin horizontal Habesha Tibeb divider accent for section headers.

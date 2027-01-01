@@ -84,6 +84,7 @@ abstract final class ApiEndpoints {
 
   // Notifications & Device Tokens
   static const String notifications = '/api/notifications';
+  static const String notificationEvents = '/api/notifications/events';
   static const String notificationsUnreadCount = '/api/notifications/unread-count';
   static String markNotificationRead(String id) =>
       '/api/notifications/$id/read';

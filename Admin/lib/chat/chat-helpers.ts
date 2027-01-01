@@ -102,7 +102,9 @@ export async function requireConversationParticipant(
 /** Sends in-app + FCM message notification respecting mute & privacy, deduplicated per message ID. */
 export async function notifyRecipientPush(params: {
   recipientId: string;
+  senderId?: string;
   senderName: string;
+  senderAvatarUrl?: string | null;
   productTitle?: string | null;
   conversationId: string;
   messageId?: string;
@@ -116,6 +118,7 @@ export async function notifyRecipientPush(params: {
 
   await dispatchUserNotification({
     userId: params.recipientId,
+    senderId: params.senderId ?? null,
     type: "new_message",
     category: "messages",
     priority: "high",
@@ -124,6 +127,7 @@ export async function notifyRecipientPush(params: {
     targetType: "conversation",
     targetId: params.conversationId,
     deepLink: `/messages/${params.conversationId}`,
+    imageUrl: params.senderAvatarUrl ?? null,
     eventKey: params.messageId ? `chat_msg_${params.messageId}` : null,
     skipPush: params.isMuted,
   });

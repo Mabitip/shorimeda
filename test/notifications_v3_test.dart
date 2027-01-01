@@ -5,6 +5,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:shiromeda/core/services/push_notification_service.dart';
 import 'package:shiromeda/core/theme/shiromeda_theme.dart';
+import 'package:shiromeda/core/utils/formatters.dart';
 import 'package:shiromeda/features/notifications/notifications_screen.dart';
 import 'package:shiromeda/models/notification_model.dart';
 import 'package:shiromeda/models/user_model.dart';
@@ -82,6 +83,8 @@ void main() {
       () {
     final model = UserSettingsModel.fromJson({
       'pushEnabled': true,
+      'inAppEnabled': false,
+      'emailEnabled': true,
       'soundEnabled': false,
       'vibrationEnabled': true,
       'hideMessagePreviews': true,
@@ -90,6 +93,8 @@ void main() {
       'quietHoursEnd': '06:30',
     });
 
+    expect(model.inAppNotifications, isFalse);
+    expect(model.emailNotifications, isTrue);
     expect(model.soundEnabled, isFalse);
     expect(model.vibrationEnabled, isTrue);
     expect(model.notificationPrivacy, isTrue);
@@ -98,9 +103,56 @@ void main() {
     expect(model.quietHoursEnd, '06:30');
 
     final payload = model.toNotificationPrefsPayload();
+    expect(payload['inAppEnabled'], isFalse);
+    expect(payload['emailEnabled'], isTrue);
     expect(payload['soundEnabled'], isFalse);
     expect(payload['hideMessagePreviews'], isTrue);
     expect(payload['quietHoursEnabled'], isTrue);
+  });
+
+  test('PushNotificationService deduplicates foreground banners across SSE & FCM',
+      () async {
+    final service = PushNotificationService();
+    final events = <ForegroundNotificationEvent>[];
+    final sub = service.foregroundBannerStream.listen(events.add);
+
+    const sample = ForegroundNotificationEvent(
+      notificationId: 'notif-abc-123',
+      title: 'Wallet Credited',
+      body: '500 ETB added.',
+      category: 'wallet',
+      priority: 'high',
+      deepLink: '/wallet',
+    );
+
+    service.emitForegroundBannerIfNew(sample);
+    service.emitForegroundBannerIfNew(sample);
+    await Future<void>.delayed(Duration.zero);
+
+    expect(events.length, 1);
+    await sub.cancel();
+  });
+
+  test('Formatters.relativeTime formats recent and older timestamps cleanly', () {
+    expect(Formatters.relativeTime(DateTime.now()), 'Just now');
+    expect(
+      Formatters.relativeTime(
+        DateTime.now().subtract(const Duration(minutes: 12)),
+      ),
+      '12m ago',
+    );
+    expect(
+      Formatters.relativeTime(
+        DateTime.now().subtract(const Duration(hours: 3)),
+      ),
+      '3h ago',
+    );
+    expect(
+      Formatters.relativeTime(
+        DateTime.now().subtract(const Duration(days: 1, hours: 2)),
+      ),
+      'Yesterday',
+    );
   });
 
   testWidgets(

@@ -8,6 +8,7 @@ import 'package:go_router/go_router.dart';
 import 'package:image_picker/image_picker.dart';
 import '../../../core/theme/shiromeda_palette.dart';
 import '../../../core/utils/formatters.dart';
+import '../../../core/utils/local_media_helper.dart';
 import '../../../models/chat_models.dart';
 import '../../../models/product_model.dart';
 import '../../../providers/auth_provider.dart';
@@ -90,6 +91,7 @@ class _ChatThreadScreenState extends ConsumerState<ChatThreadScreen>
       maxWidth: 1600,
     );
     if (picked.isEmpty) return;
+    await LocalMediaHelper.registerXFiles(picked);
     final files = picked.map((x) => File(x.path)).toList();
     await ref
         .read(chatThreadProvider(widget.conversationId).notifier)
@@ -104,6 +106,7 @@ class _ChatThreadScreenState extends ConsumerState<ChatThreadScreen>
       maxWidth: 1600,
     );
     if (picked == null) return;
+    await LocalMediaHelper.registerXFile(picked);
     await ref
         .read(chatThreadProvider(widget.conversationId).notifier)
         .sendTextOrImages(text: _textCtrl.text, imageFiles: [File(picked.path)]);
@@ -116,6 +119,7 @@ class _ChatThreadScreenState extends ConsumerState<ChatThreadScreen>
       maxDuration: const Duration(minutes: 3),
     );
     if (picked == null) return;
+    await LocalMediaHelper.registerXFile(picked);
     await ref
         .read(chatThreadProvider(widget.conversationId).notifier)
         .sendAttachments(
@@ -131,11 +135,15 @@ class _ChatThreadScreenState extends ConsumerState<ChatThreadScreen>
       type: FileType.custom,
       allowedExtensions: const ['pdf', 'doc', 'docx', 'txt'],
     );
-    if (picked == null || picked.path == null || picked.path!.isEmpty) return;
+    if (picked == null) return;
+    final xf = picked.xFile;
+    await LocalMediaHelper.registerXFile(xf);
+    final docKey =
+        picked.path ?? xf.path;
     await ref
         .read(chatThreadProvider(widget.conversationId).notifier)
         .sendAttachments(
-          files: [File(picked.path!)],
+          files: [File(docKey)],
           messageType: 'file',
           caption: _textCtrl.text,
         );
@@ -1119,7 +1127,7 @@ class _ProductContextBanner extends StatelessWidget {
             ),
           ),
           TextButton(
-            onPressed: () => context.push('/products/${product.id}'),
+            onPressed: () => context.push('/product/${product.id}'),
             child: const Text('View Product'),
           ),
         ],
@@ -1307,10 +1315,9 @@ class _MessageBubble extends StatelessWidget {
                               child: SizedBox(
                                 width: imageUrls.length == 1 ? 210 : 98,
                                 height: imageUrls.length == 1 ? 185 : 98,
-                                child: imageUrls[i].startsWith('/') &&
-                                        File(imageUrls[i]).existsSync()
-                                    ? Image.file(
-                                        File(imageUrls[i]),
+                                child: LocalMediaHelper.existsSync(imageUrls[i])
+                                    ? LocalMediaHelper.imagePreview(
+                                        imageUrls[i],
                                         fit: BoxFit.cover,
                                       )
                                     : CachedNetworkImage(

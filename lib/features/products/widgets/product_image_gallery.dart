@@ -1,7 +1,6 @@
-import 'dart:io';
-import 'package:cached_network_image/cached_network_image.dart';
 import 'package:flutter/material.dart';
 import '../../../core/theme/shiromeda_colors.dart';
+import '../../../core/utils/local_media_helper.dart';
 import '../../../widgets/shiromeda_image.dart';
 
 /// Represents either an existing remote image URL or a newly selected local image file.
@@ -217,8 +216,8 @@ class _ImageTile extends StatelessWidget {
                             source: image.url,
                             fit: BoxFit.cover,
                           )
-                        : Image.file(
-                            File(image.localPath!),
+                        : LocalMediaHelper.imagePreview(
+                            image.localPath!,
                             fit: BoxFit.cover,
                           ),
                   ),
@@ -352,8 +351,11 @@ class EditableGalleryViewer extends StatelessWidget {
             maxScale: 4,
             child: Center(
               child: item.isRemote
-                  ? CachedNetworkImage(imageUrl: item.url!)
-                  : Image.file(File(item.localPath!)),
+                  ? ShiromedaImage(source: item.url!, fit: BoxFit.contain)
+                  : LocalMediaHelper.imagePreview(
+                      item.localPath!,
+                      fit: BoxFit.contain,
+                    ),
             ),
           );
         },

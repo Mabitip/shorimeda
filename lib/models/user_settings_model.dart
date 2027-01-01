@@ -5,6 +5,8 @@ import '../core/utils/json_helpers.dart';
 class UserSettingsModel {
   const UserSettingsModel({
     this.pushNotifications = true,
+    this.inAppNotifications = true,
+    this.emailNotifications = false,
     this.messageNotifications = true,
     this.rentalNotifications = true,
     this.promotionalNotifications = false,
@@ -29,6 +31,8 @@ class UserSettingsModel {
   });
 
   final bool pushNotifications;
+  final bool inAppNotifications;
+  final bool emailNotifications;
   final bool messageNotifications;
   final bool rentalNotifications;
   final bool promotionalNotifications;
@@ -58,6 +62,16 @@ class UserSettingsModel {
         json,
         ['pushNotifications', 'push_notifications', 'pushEnabled'],
         true,
+      ),
+      inAppNotifications: JsonHelpers.boolean(
+        json,
+        ['inAppNotifications', 'inAppEnabled', 'in_app_enabled'],
+        true,
+      ),
+      emailNotifications: JsonHelpers.boolean(
+        json,
+        ['emailNotifications', 'emailEnabled', 'email_enabled'],
+        false,
       ),
       messageNotifications: JsonHelpers.boolean(
         json,
@@ -169,6 +183,8 @@ class UserSettingsModel {
 
   Map<String, dynamic> toJson() => {
         'pushNotifications': pushNotifications,
+        'inAppNotifications': inAppNotifications,
+        'emailNotifications': emailNotifications,
         'messageNotifications': messageNotifications,
         'rentalNotifications': rentalNotifications,
         'promotionalNotifications': promotionalNotifications,
@@ -194,6 +210,8 @@ class UserSettingsModel {
 
   Map<String, dynamic> toNotificationPrefsPayload() => {
         'pushEnabled': pushNotifications,
+        'inAppEnabled': inAppNotifications,
+        'emailEnabled': emailNotifications,
         'messageEnabled': messageNotifications,
         'walletEnabled': walletNotifications,
         'orderEnabled': orderNotifications,
@@ -212,6 +230,8 @@ class UserSettingsModel {
 
   UserSettingsModel copyWith({
     bool? pushNotifications,
+    bool? inAppNotifications,
+    bool? emailNotifications,
     bool? messageNotifications,
     bool? rentalNotifications,
     bool? promotionalNotifications,
@@ -236,6 +256,8 @@ class UserSettingsModel {
   }) {
     return UserSettingsModel(
       pushNotifications: pushNotifications ?? this.pushNotifications,
+      inAppNotifications: inAppNotifications ?? this.inAppNotifications,
+      emailNotifications: emailNotifications ?? this.emailNotifications,
       messageNotifications: messageNotifications ?? this.messageNotifications,
       rentalNotifications: rentalNotifications ?? this.rentalNotifications,
       promotionalNotifications:

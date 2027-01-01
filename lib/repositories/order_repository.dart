@@ -40,6 +40,30 @@ class OrderRepository {
     return OrderModel.fromJson(orderJson);
   }
 
+  Future<OrderModel> createOrder({
+    required String productId,
+    required int quantity,
+    required String shippingAddress,
+    required String paymentMethod,
+    String? note,
+  }) async {
+    final res = await _api.post<Map<String, dynamic>>(
+      ApiEndpoints.orders,
+      data: {
+        'productId': productId,
+        'quantity': quantity,
+        'shippingAddress': shippingAddress.trim(),
+        'paymentMethod': paymentMethod,
+        if (note != null && note.trim().isNotEmpty) 'note': note.trim(),
+      },
+    );
+    final data = JsonHelpers.unwrapData(res.data);
+    final orderJson = data['order'] is Map<String, dynamic>
+        ? data['order'] as Map<String, dynamic>
+        : data;
+    return OrderModel.fromJson(orderJson);
+  }
+
   Future<List<OrderTrackingStep>> fetchOrderTracking(String id) async {
     final res = await _api.get<dynamic>(ApiEndpoints.orderTracking(id));
     final raw = res.data;

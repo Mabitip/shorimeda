@@ -228,13 +228,12 @@ function ProductsPageInner() {
       render: (p) => (
         <div className="flex items-center gap-3">
           <div className="h-10 w-10 shrink-0 overflow-hidden rounded-lg border border-[#E5E9E5] bg-[#F8F9F7]">
-            {p.images?.[0] ? (
+            {(p.images?.[0] || p.thumbnailUrl) ? (
               <img
-                src={
-                  p.images[0].startsWith("assets/")
-                    ? `/${p.images[0]}`
-                    : p.images[0]
-                }
+                src={(() => {
+                  const raw = p.images?.[0] || p.thumbnailUrl || "";
+                  return raw.startsWith("assets/") ? `/${raw}` : raw;
+                })()}
                 alt={p.title}
                 className="h-full w-full object-cover"
               />

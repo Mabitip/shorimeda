@@ -74,6 +74,40 @@ class OrdersNotifier extends Notifier<OrdersState> {
       );
     } on ApiException catch (e) {
       state = state.copyWith(isLoading: false, error: e.message);
+    } catch (_) {
+      state = state.copyWith(
+        isLoading: false,
+        error: 'Unable to load orders right now. Please try again.',
+      );
+    }
+  }
+
+  Future<OrderModel?> placeOrder({
+    required String productId,
+    required int quantity,
+    required String shippingAddress,
+    required String paymentMethod,
+    String? note,
+  }) async {
+    state = state.copyWith(clearError: true);
+    try {
+      final created = await ref.read(orderRepositoryProvider).createOrder(
+            productId: productId,
+            quantity: quantity,
+            shippingAddress: shippingAddress,
+            paymentMethod: paymentMethod,
+            note: note,
+          );
+      state = state.copyWith(items: [created, ...state.items]);
+      return created;
+    } on ApiException catch (e) {
+      state = state.copyWith(error: e.message);
+      return null;
+    } catch (_) {
+      state = state.copyWith(
+        error: 'Unable to place order right now. Please try again.',
+      );
+      return null;
     }
   }
 

@@ -20,6 +20,7 @@ export const PRODUCT_CARD_SELECT = `
   p.quantity,
   p.location,
   p.status,
+  p.rejection_reason AS "rejectionReason",
   (p.status = 'active' AND p.availability_status = 'available') AS "isAvailable",
   p.rating::float AS rating,
   p.review_count AS "reviewCount",
@@ -62,6 +63,7 @@ export const PRODUCT_PUBLIC_SELECT = `
   p.quantity,
   p.location,
   p.status,
+  p.rejection_reason AS "rejectionReason",
   (p.status = 'active' AND p.availability_status = 'available') AS "isAvailable",
   p.rating::float AS rating,
   p.review_count AS "reviewCount",
@@ -113,6 +115,11 @@ const baseProductMutationSchema = z.object({
   region: z.string().trim().optional().nullable(),
   city: z.string().trim().optional().nullable(),
   subCity: z.string().trim().optional().nullable(),
+  brand: z.string().trim().optional().nullable(),
+  material: z.string().trim().optional().nullable(),
+  targetAudience: z.string().trim().optional().nullable(),
+  productType: z.string().trim().optional().nullable(),
+  sellerPhone: z.string().trim().optional().nullable(),
   sizes: z.array(z.string()).optional().default([]),
   colors: z.array(z.string()).optional().default([]),
   images: z.array(z.string()).optional().default([]),
@@ -141,6 +148,11 @@ export type ValidatedProductPayload =
         region: string | null;
         city: string | null;
         subCity: string | null;
+        brand: string | null;
+        material: string | null;
+        targetAudience: string | null;
+        productType: string | null;
+        sellerPhone: string | null;
         sizes: string[];
         colors: string[];
         images: string[];
@@ -203,6 +215,11 @@ export function validateProductMutation(raw: unknown): ValidatedProductPayload {
         region: d.region ?? null,
         city: d.city ?? null,
         subCity: d.subCity ?? null,
+        brand: d.brand ?? null,
+        material: d.material ?? null,
+        targetAudience: d.targetAudience ?? null,
+        productType: d.productType ?? null,
+        sellerPhone: d.sellerPhone ?? null,
         sizes: d.sizes,
         colors: d.colors,
         images: d.images,
@@ -233,6 +250,11 @@ export function validateProductMutation(raw: unknown): ValidatedProductPayload {
       region: d.region ?? null,
       city: d.city ?? null,
       subCity: d.subCity ?? null,
+      brand: d.brand ?? null,
+      material: d.material ?? null,
+      targetAudience: d.targetAudience ?? null,
+      productType: d.productType ?? null,
+      sellerPhone: d.sellerPhone ?? null,
       sizes: d.sizes,
       colors: d.colors,
       images: d.images,

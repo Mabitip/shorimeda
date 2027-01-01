@@ -172,6 +172,15 @@ class WalletNotifier extends Notifier<WalletState> {
         isLoading: false,
         error: e.message,
       );
+    } catch (_) {
+      final cached = repo.getCachedWalletSummary();
+      state = state.copyWith(
+        summary: state.summary ?? cached,
+        isFromCache: (state.summary ?? cached) != null,
+        lastUpdated: state.lastUpdated ?? repo.getCachedWalletUpdatedAt(),
+        isLoading: false,
+        error: 'Unable to refresh wallet details. Please retry.',
+      );
     }
   }
 
@@ -209,6 +218,11 @@ class WalletNotifier extends Notifier<WalletState> {
       );
     } on ApiException catch (e) {
       state = state.copyWith(isLoading: false, error: e.message);
+    } catch (_) {
+      state = state.copyWith(
+        isLoading: false,
+        error: 'Unable to load wallet transactions.',
+      );
     }
   }
 
@@ -252,6 +266,12 @@ class WalletNotifier extends Notifier<WalletState> {
     } on ApiException catch (e) {
       state = state.copyWith(isProcessing: false, error: e.message);
       return null;
+    } catch (_) {
+      state = state.copyWith(
+        isProcessing: false,
+        error: 'Could not initiate wallet top-up. Please try again.',
+      );
+      return null;
     }
   }
 
@@ -268,6 +288,12 @@ class WalletNotifier extends Notifier<WalletState> {
       return res;
     } on ApiException catch (e) {
       state = state.copyWith(isProcessing: false, error: e.message);
+      return null;
+    } catch (_) {
+      state = state.copyWith(
+        isProcessing: false,
+        error: 'Unable to verify payment reference.',
+      );
       return null;
     }
   }
@@ -320,6 +346,13 @@ class WalletNotifier extends Notifier<WalletState> {
         error: e.message,
       );
       return null;
+    } catch (_) {
+      state = state.copyWith(
+        isProcessing: false,
+        clearProcessingStage: true,
+        error: 'Failed to process receipt upload. Check file and try again.',
+      );
+      return null;
     }
   }
 
@@ -360,6 +393,13 @@ class WalletNotifier extends Notifier<WalletState> {
         isProcessing: false,
         clearProcessingStage: true,
         error: e.message,
+      );
+      return null;
+    } catch (_) {
+      state = state.copyWith(
+        isProcessing: false,
+        clearProcessingStage: true,
+        error: 'Failed to replace receipt. Please try again.',
       );
       return null;
     }
@@ -424,6 +464,13 @@ class WalletNotifier extends Notifier<WalletState> {
         error: e.message,
       );
       return false;
+    } catch (_) {
+      state = state.copyWith(
+        isProcessing: false,
+        clearProcessingStage: true,
+        error: 'Could not submit verification request. Please try again.',
+      );
+      return false;
     }
   }
 
@@ -433,6 +480,8 @@ class WalletNotifier extends Notifier<WalletState> {
       await loadWallet();
     } on ApiException catch (e) {
       state = state.copyWith(error: e.message);
+    } catch (_) {
+      state = state.copyWith(error: 'Unable to cancel top-up request.');
     }
   }
 }

@@ -14,8 +14,16 @@ export async function GET(req: NextRequest) {
   if (!user) {
     return NextResponse.json({ error: "Unauthorized." }, { status: 401 });
   }
-  const prefs = await getUserNotificationPreferences(user.id);
-  return NextResponse.json({ data: prefs });
+  try {
+    const prefs = await getUserNotificationPreferences(user.id);
+    return NextResponse.json({ data: prefs });
+  } catch (err) {
+    console.error("[GET /api/notification-preferences]", err);
+    return NextResponse.json(
+      { code: "SERVER_ERROR", error: "Failed to load notification preferences." },
+      { status: 500 }
+    );
+  }
 }
 
 async function handleUpdate(req: NextRequest) {
@@ -30,9 +38,22 @@ async function handleUpdate(req: NextRequest) {
   if (!body) {
     return NextResponse.json({ error: "Invalid JSON body." }, { status: 400 });
   }
-  const updated = await updateUserNotificationPreferences(user.id, {
+  try {
+    const updated = await updateUserNotificationPreferences(user.id, {
     pushEnabled:
       typeof body.pushEnabled === "boolean" ? body.pushEnabled : undefined,
+    inAppEnabled:
+      typeof body.inAppEnabled === "boolean"
+        ? body.inAppEnabled
+        : typeof body.inAppNotifications === "boolean"
+          ? body.inAppNotifications
+          : undefined,
+    emailEnabled:
+      typeof body.emailEnabled === "boolean"
+        ? body.emailEnabled
+        : typeof body.emailNotifications === "boolean"
+          ? body.emailNotifications
+          : undefined,
     messageEnabled:
       typeof body.messageEnabled === "boolean" ? body.messageEnabled : undefined,
     walletEnabled:
@@ -72,7 +93,14 @@ async function handleUpdate(req: NextRequest) {
         ? body.quietHoursEnd.slice(0, 5)
         : undefined,
   });
-  return NextResponse.json({ data: updated });
+    return NextResponse.json({ data: updated });
+  } catch (err) {
+    console.error("[PATCH /api/notification-preferences]", err);
+    return NextResponse.json(
+      { code: "SERVER_ERROR", error: "Failed to update notification preferences." },
+      { status: 500 }
+    );
+  }
 }
 
 export const PATCH = handleUpdate;

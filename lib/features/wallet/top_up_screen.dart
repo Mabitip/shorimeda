@@ -6,6 +6,7 @@ import 'package:image_picker/image_picker.dart';
 import 'package:uuid/uuid.dart';
 import '../../core/theme/shiromeda_palette.dart';
 import '../../core/utils/formatters.dart';
+import '../../core/utils/local_media_helper.dart';
 import '../../core/utils/validators.dart';
 import '../../models/wallet_model.dart';
 import '../../providers/wallet_provider.dart';
@@ -72,9 +73,9 @@ class _TopUpScreenState extends ConsumerState<TopUpScreen> {
       maxWidth: 2200,
     );
     if (picked == null) return;
-
+    await LocalMediaHelper.registerXFile(picked);
     final file = File(picked.path);
-    final size = await file.length();
+    final size = await LocalMediaHelper.length(file);
     if (!mounted) return;
     if (size <= 0) {
       ScaffoldMessenger.of(context).showSnackBar(
@@ -463,8 +464,8 @@ class _TopUpScreenState extends ConsumerState<TopUpScreen> {
                 children: [
                   ClipRRect(
                     borderRadius: BorderRadius.circular(10),
-                    child: Image.file(
-                      _receiptFile!,
+                    child: LocalMediaHelper.imagePreview(
+                      _receiptFile!.path,
                       height: 210,
                       width: double.infinity,
                       fit: BoxFit.contain,

@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
-import { dbQuery, isDatabaseConfigured } from "@/lib/db/pool";
+import { isDatabaseConfigured } from "@/lib/db/pool";
 import { requireMarketplaceUser } from "@/lib/chat/chat-helpers";
+import { markAllNotificationsOpened } from "@/lib/notifications/notification-service";
 
 async function handleMarkAllRead(req: NextRequest) {
   if (!isDatabaseConfigured()) {
@@ -10,12 +11,7 @@ async function handleMarkAllRead(req: NextRequest) {
   if (!user) {
     return NextResponse.json({ error: "Unauthorized." }, { status: 401 });
   }
-  await dbQuery(
-    `UPDATE user_notifications
-     SET is_read = TRUE, read_at = COALESCE(read_at, NOW())
-     WHERE user_id = $1 AND is_read = FALSE`,
-    [user.id]
-  );
+  await markAllNotificationsOpened(user.id);
   return NextResponse.json({ data: { updated: true } });
 }
 

@@ -284,7 +284,7 @@ class DiscoverNotifier extends Notifier<DiscoverState> {
         try {
           final suggestions = await ref
               .read(productRepositoryProvider)
-              .fetchSearchSuggestions(value);
+              .fetchSearchSuggestions(value, cancelToken: _activeCancel);
           state = state.copyWith(suggestions: suggestions);
         } catch (_) {}
       } else {

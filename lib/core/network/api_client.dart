@@ -16,9 +16,10 @@ class ApiClient {
             connectTimeout: ApiConfig.connectTimeout,
             receiveTimeout: ApiConfig.receiveTimeout,
             sendTimeout: ApiConfig.sendTimeout,
-            headers: const {
+            headers: {
               'Accept': 'application/json',
               'Content-Type': 'application/json',
+              if (!kIsWeb) 'Accept-Encoding': 'gzip, deflate',
             },
           ),
         ) {

@@ -7,6 +7,7 @@ import '../core/network/api_endpoints.dart';
 import '../core/services/image_compression_service.dart';
 import '../core/storage/local_cache_service.dart';
 import '../core/utils/json_helpers.dart';
+import '../core/utils/local_media_helper.dart';
 import '../models/chat_models.dart';
 
 class ChatMessagesPage {
@@ -121,31 +122,18 @@ class ChatRepository {
     int? durationSeconds,
     void Function(double progress)? onProgress,
   }) async {
-    final imageFiles = <File>[];
-    final otherFiles = <File>[];
-
-    for (final file in files) {
-      final ext = file.path.split('.').last.toLowerCase();
-      if (_imageExtensions.contains(ext)) {
-        imageFiles.add(file);
-      } else {
-        otherFiles.add(file);
-      }
-    }
-
-    final compressedImages =
-        imageFiles.isNotEmpty ? await imageService.compressMany(imageFiles) : <File>[];
-    final readyFiles = <File>[...compressedImages, ...otherFiles];
-
     final multipart = await Future.wait(
-      readyFiles.map(
-        (f) => MultipartFile.fromFile(
-          f.path,
-          filename: f.uri.pathSegments.isNotEmpty
-              ? f.uri.pathSegments.last
-              : 'attachment',
-        ),
-      ),
+      files.map((file) {
+        final name = LocalMediaHelper.fileNameFor(file.path, fallback: 'attachment');
+        final ext = name.split('.').last.toLowerCase();
+        final isImage = _imageExtensions.contains(ext);
+        return LocalMediaHelper.toMultipartFile(
+          file,
+          imageService: imageService,
+          isImage: isImage,
+          fallbackName: name,
+        );
+      }),
     );
     final formData = FormData.fromMap({
       'files': multipart,

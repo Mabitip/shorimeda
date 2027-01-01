@@ -11,7 +11,7 @@ class ShiromedaImage extends StatelessWidget {
     required this.source,
     this.fit = BoxFit.cover,
     this.alignment = Alignment.center,
-    this.memCacheWidth = 520,
+    this.memCacheWidth = 400,
     this.color,
     this.colorBlendMode,
     this.placeholderIcon = Icons.checkroom_outlined,
@@ -45,7 +45,7 @@ class ShiromedaImage extends StatelessWidget {
 
     final resolvedUrl =
         path.startsWith('/') ? '${ApiConfig.baseUrl}$path' : path;
-    final diskCacheWidth = memCacheWidth != null ? memCacheWidth! * 2 : 900;
+    final diskCacheWidth = memCacheWidth != null ? memCacheWidth! * 2 : 800;
 
     return CachedNetworkImage(
       imageUrl: resolvedUrl,
@@ -84,4 +84,19 @@ ImageProvider? shiromedaImageProvider(String? source) {
   }
   final resolvedUrl = path.startsWith('/') ? '${ApiConfig.baseUrl}$path' : path;
   return CachedNetworkImageProvider(resolvedUrl);
+}
+
+/// Pre-warms a small bounded batch of above-the-fold product thumbnails.
+void precacheProductThumbnails(
+  BuildContext context,
+  Iterable<String?> sources, {
+  int limit = 4,
+}) {
+  if (!context.mounted) return;
+  for (final source in sources.take(limit)) {
+    final provider = shiromedaImageProvider(source);
+    if (provider != null) {
+      precacheImage(provider, context).ignore();
+    }
+  }
 }

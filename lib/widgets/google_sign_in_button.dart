@@ -106,9 +106,11 @@ class _ContinueWithGoogleButtonState
 
     if (kIsWeb) {
       return SizedBox(
-        height: 48,
+        height: 50,
         width: double.infinity,
-        child: FutureBuilder<void>(
+        child: ClipRRect(
+          borderRadius: BorderRadius.circular(12),
+          child: FutureBuilder<void>(
           future: _webInitFuture,
           builder: (context, snapshot) {
             if (widget.isLoading) {
@@ -134,7 +136,15 @@ class _ContinueWithGoogleButtonState
                         : 320,
                   );
                   if (webBtn != null) {
-                    return Center(child: webBtn);
+                    return Container(
+                      decoration: BoxDecoration(
+                        color: palette.isDark
+                            ? palette.elevatedSurface
+                            : ShiromedaColors.white,
+                        borderRadius: BorderRadius.circular(12),
+                      ),
+                      child: Center(child: webBtn),
+                    );
                   }
                   return _buildNativeButton(palette, canTap);
                 },
@@ -142,6 +152,7 @@ class _ContinueWithGoogleButtonState
             }
             return _buildNativeButton(palette, canTap);
           },
+        ),
         ),
       );
     }

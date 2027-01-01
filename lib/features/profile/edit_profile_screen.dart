@@ -1,12 +1,13 @@
 import 'dart:io';
-import 'package:cached_network_image/cached_network_image.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:image_picker/image_picker.dart';
 import '../../core/theme/shiromeda_palette.dart';
+import '../../core/utils/local_media_helper.dart';
 import '../../core/utils/validators.dart';
 import '../../providers/auth_provider.dart';
+import '../../widgets/shiromeda_image.dart';
 
 class EditProfileScreen extends ConsumerStatefulWidget {
   const EditProfileScreen({super.key});
@@ -75,7 +76,9 @@ class _EditProfileScreenState extends ConsumerState<EditProfileScreen> {
       maxWidth: 1024,
       imageQuality: 85,
     );
-    if (picked != null && mounted) {
+    if (picked == null) return;
+    await LocalMediaHelper.registerXFile(picked);
+    if (mounted) {
       setState(() => _newAvatar = File(picked.path));
     }
   }
@@ -137,10 +140,10 @@ class _EditProfileScreenState extends ConsumerState<EditProfileScreen> {
                         radius: 48,
                         backgroundColor: context.palette.greenSoft,
                         backgroundImage: _newAvatar != null
-                            ? FileImage(_newAvatar!)
+                            ? LocalMediaHelper.imageProvider(_newAvatar!)
                             : (user?.avatarUrl != null &&
                                     user!.avatarUrl!.isNotEmpty
-                                ? CachedNetworkImageProvider(user.avatarUrl!)
+                                ? shiromedaImageProvider(user.avatarUrl!)
                                 : null),
                         child: _newAvatar == null &&
                                 (user?.avatarUrl == null ||

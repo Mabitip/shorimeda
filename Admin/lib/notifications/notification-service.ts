@@ -15,6 +15,8 @@ export type NotificationPriority = "low" | "normal" | "high" | "urgent";
 export interface NotificationPreferenceRow {
   userId: string;
   pushEnabled: boolean;
+  inAppEnabled: boolean;
+  emailEnabled: boolean;
   messageEnabled: boolean;
   walletEnabled: boolean;
   orderEnabled: boolean;
@@ -90,6 +92,8 @@ export async function getUserNotificationPreferences(
   const res = await dbQuery<{
     userId: string;
     pushEnabled: boolean;
+    inAppEnabled: boolean;
+    emailEnabled: boolean;
     messageEnabled: boolean;
     walletEnabled: boolean;
     orderEnabled: boolean;
@@ -108,6 +112,8 @@ export async function getUserNotificationPreferences(
     `SELECT
        user_id AS "userId",
        push_enabled AS "pushEnabled",
+       COALESCE(in_app_enabled, TRUE) AS "inAppEnabled",
+       COALESCE(email_enabled, FALSE) AS "emailEnabled",
        message_enabled AS "messageEnabled",
        wallet_enabled AS "walletEnabled",
        order_enabled AS "orderEnabled",
@@ -131,6 +137,8 @@ export async function getUserNotificationPreferences(
     res.rows[0] ?? {
       userId,
       pushEnabled: true,
+      inAppEnabled: true,
+      emailEnabled: false,
       messageEnabled: true,
       walletEnabled: true,
       orderEnabled: true,
@@ -155,6 +163,8 @@ export async function updateUserNotificationPreferences(
   const cur = await getUserNotificationPreferences(userId);
   const next = {
     pushEnabled: patch.pushEnabled ?? cur.pushEnabled,
+    inAppEnabled: patch.inAppEnabled ?? cur.inAppEnabled,
+    emailEnabled: patch.emailEnabled ?? cur.emailEnabled,
     messageEnabled: patch.messageEnabled ?? cur.messageEnabled,
     walletEnabled: patch.walletEnabled ?? cur.walletEnabled,
     orderEnabled: patch.orderEnabled ?? cur.orderEnabled,
@@ -173,13 +183,15 @@ export async function updateUserNotificationPreferences(
 
   await dbQuery(
     `INSERT INTO user_notification_preferences (
-       user_id, push_enabled, message_enabled, wallet_enabled,
+       user_id, push_enabled, in_app_enabled, email_enabled, message_enabled, wallet_enabled,
        order_enabled, rental_enabled, product_enabled, promotion_enabled, system_enabled,
        sound_enabled, vibration_enabled, hide_message_previews,
        quiet_hours_enabled, quiet_hours_start, quiet_hours_end, updated_at
-     ) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,NOW())
+     ) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,NOW())
      ON CONFLICT (user_id) DO UPDATE SET
        push_enabled = EXCLUDED.push_enabled,
+       in_app_enabled = EXCLUDED.in_app_enabled,
+       email_enabled = EXCLUDED.email_enabled,
        message_enabled = EXCLUDED.message_enabled,
        wallet_enabled = EXCLUDED.wallet_enabled,
        order_enabled = EXCLUDED.order_enabled,
@@ -197,6 +209,8 @@ export async function updateUserNotificationPreferences(
     [
       userId,
       next.pushEnabled,
+      next.inAppEnabled,
+      next.emailEnabled,
       next.messageEnabled,
       next.walletEnabled,
       next.orderEnabled,
@@ -296,6 +310,7 @@ export async function deactivateUserDevice(params: {
  */
 export async function dispatchUserNotification(params: {
   userId: string;
+  senderId?: string | null;
   type: string;
   category?: NotificationCategory;
   priority?: NotificationPriority;
@@ -317,7 +332,9 @@ export async function dispatchUserNotification(params: {
   deduplicated?: boolean;
 }> {
   const category = params.category ?? inferCategoryFromType(params.type);
-  const priority = params.priority ?? (category === "wallet" || params.type === "security_alert" ? "high" : "normal");
+  const priority =
+    params.priority ??
+    (category === "wallet" || params.type === "security_alert" ? "high" : "normal");
   const channels = params.channels ?? ["in_app", "push"];
   const safeDeepLink = sanitizeDeepLink(params.deepLink);
   const prefs = await getUserNotificationPreferences(params.userId);
@@ -340,20 +357,24 @@ export async function dispatchUserNotification(params: {
   }
 
   let notificationId: string | null = null;
+  const allowInApp = channels.includes("in_app") && (isEssential || prefs.inAppEnabled);
 
-  if (channels.includes("in_app")) {
+  if (allowInApp) {
     const candidateId = `notif-${crypto.randomUUID().slice(0, 12)}`;
     try {
       const ins = await dbQuery<{ id: string }>(
         `INSERT INTO user_notifications (
-           id, user_id, type, category, priority, title, body,
-           target_type, target_id, deep_link, image_url, event_key, expires_at
-         ) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13)
+           id, user_id, sender_id, campaign_id, type, category, priority, title, body,
+           target_type, target_id, deep_link, image_url, event_key, expires_at,
+           delivered_at, delivery_status
+         ) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,NOW(),'delivered')
          ON CONFLICT (user_id, event_key) WHERE event_key IS NOT NULL DO NOTHING
          RETURNING id`,
         [
           candidateId,
           params.userId,
+          params.senderId ?? null,
+          params.campaignId ?? null,
           params.type,
           category,
           priority,
@@ -379,6 +400,16 @@ export async function dispatchUserNotification(params: {
     } catch {
       return { notificationId: null, pushSentCount: 0, pushFailedCount: 0 };
     }
+  }
+
+  // Optional Resend / webhook email delivery when explicitly opted in + configured
+  if (prefs.emailEnabled && (isEssential || category === "messages" || category === "orders")) {
+    void dispatchEmailNotificationIfConfigured({
+      userId: params.userId,
+      title: params.title,
+      body: params.body,
+      deepLink: safeDeepLink,
+    });
   }
 
   if (params.skipPush || !channels.includes("push")) {
@@ -611,6 +642,25 @@ export async function dispatchCampaignById(
         locFilter ? [statusFilter, locFilter] : [statusFilter]
       );
       recipientIds = q.rows.map((r) => r.id);
+    } else if (cmp.audience === "renters") {
+      const q = await dbQuery<{ id: string }>(
+        `SELECT DISTINCT u.id FROM users u
+         WHERE u.status = $1
+           AND (
+             EXISTS (
+               SELECT 1 FROM conversations c
+               JOIN products p ON p.id = c.product_id
+               WHERE c.buyer_id = u.id AND LOWER(COALESCE(p.listing_type, '')) = 'rent'
+             )
+             OR EXISTS (
+               SELECT 1 FROM products p
+               WHERE p.seller_id = u.id AND LOWER(COALESCE(p.listing_type, '')) = 'rent'
+             )
+           )
+           ${locFilter ? "AND u.location ILIKE $2" : ""}`,
+        locFilter ? [statusFilter, locFilter] : [statusFilter]
+      );
+      recipientIds = q.rows.map((r) => r.id);
     } else if (cmp.audience === "buyers") {
       const q = await dbQuery<{ id: string }>(
         `SELECT DISTINCT u.id FROM users u
@@ -650,7 +700,7 @@ export async function dispatchCampaignById(
           channels: Array.isArray(cmp.channels) ? cmp.channels : ["in_app", "push"],
           eventKey: options?.retryFailedOnly
             ? null
-            : `cmp_${cmp.id}_${uid}`,
+            : `cmp_${cmp.id}_${uid}_${Math.floor(Date.now() / 60000)}`,
         })
       )
     );
@@ -665,7 +715,8 @@ export async function dispatchCampaignById(
      SET delivery_status = $1,
          sent_count = sent_count + $2,
          failed_count = CASE WHEN $3 THEN $4 ELSE failed_count + $4 END,
-         dispatched_at = NOW()
+         dispatched_at = NOW(),
+         last_run_at = NOW()
      WHERE id = $5`,
     [
       sentCount > 0 ? "sent" : failedCount > 0 ? "failed" : "sent",
@@ -679,9 +730,30 @@ export async function dispatchCampaignById(
   return { ok: true, targeted: recipientIds.length, sentCount, failedCount };
 }
 
-/** Processes any due scheduled notification campaigns safely (idempotent via status check). */
+function computeNextRecurrenceDate(rule: string, fromDate = new Date()): Date | null {
+  const next = new Date(fromDate);
+  if (rule === "daily") {
+    next.setUTCDate(next.getUTCDate() + 1);
+    return next;
+  }
+  if (rule === "weekly") {
+    next.setUTCDate(next.getUTCDate() + 7);
+    return next;
+  }
+  if (rule === "monthly") {
+    next.setUTCMonth(next.getUTCMonth() + 1);
+    return next;
+  }
+  return null;
+}
+
+/** Processes due scheduled & recurring campaigns safely (idempotent via status claim). */
 export async function processDueScheduledCampaigns() {
-  const due = await dbQuery<{ id: string }>(
+  const due = await dbQuery<{
+    id: string;
+    recurrence_rule: string | null;
+    scheduled_at: string | null;
+  }>(
     `UPDATE notification_campaigns
      SET delivery_status = 'processing'
      WHERE id IN (
@@ -692,17 +764,305 @@ export async function processDueScheduledCampaigns() {
        ORDER BY scheduled_at ASC
        LIMIT 10
      )
-     RETURNING id`
+     RETURNING id, COALESCE(recurrence_rule, 'none') AS recurrence_rule, scheduled_at`
   );
 
-  const summary: { id: string; sentCount?: number; failedCount?: number }[] = [];
+  const summary: { id: string; sentCount?: number; failedCount?: number; rescheduled?: boolean }[] = [];
   for (const row of due.rows) {
     const res = await dispatchCampaignById(row.id);
+    let rescheduled = false;
+    const rule = (row.recurrence_rule || "none").toLowerCase();
+    if (res.ok && rule !== "none") {
+      const nextAt = computeNextRecurrenceDate(
+        rule,
+        row.scheduled_at ? new Date(row.scheduled_at) : new Date()
+      );
+      if (nextAt) {
+        await dbQuery(
+          `UPDATE notification_campaigns
+           SET delivery_status = 'scheduled',
+               scheduled_at = $2
+           WHERE id = $1
+             AND (expires_at IS NULL OR expires_at > $2)`,
+          [row.id, nextAt.toISOString()]
+        );
+        rescheduled = true;
+      }
+    }
     summary.push({
       id: row.id,
       sentCount: res.sentCount,
       failedCount: res.failedCount,
+      rescheduled,
     });
   }
   return { processedCount: summary.length, items: summary };
+}
+
+/** Sends email via optional Resend API or configured webhook without breaking requests if unconfigured. */
+async function dispatchEmailNotificationIfConfigured(params: {
+  userId: string;
+  title: string;
+  body: string;
+  deepLink?: string | null;
+}) {
+  const resendKey = process.env.RESEND_API_KEY?.trim();
+  const webhookUrl = process.env.EMAIL_WEBHOOK_URL?.trim();
+  if (!resendKey && !webhookUrl) return;
+
+  try {
+    const u = await dbQuery<{ email: string; full_name: string }>(
+      `SELECT email, full_name FROM users WHERE id = $1 LIMIT 1`,
+      [params.userId]
+    );
+    const recipient = u.rows[0];
+    if (!recipient?.email) return;
+
+    if (resendKey) {
+      const from = process.env.EMAIL_FROM?.trim() || "Shiromeda <notifications@shiromeda.et>";
+      await fetch("https://api.resend.com/emails", {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          Authorization: `Bearer ${resendKey}`,
+        },
+        body: JSON.stringify({
+          from,
+          to: [recipient.email],
+          subject: params.title,
+          text: `${params.title}\n\n${params.body}${params.deepLink ? `\n\nOpen: ${params.deepLink}` : ""}`,
+        }),
+      }).catch(() => {});
+    } else if (webhookUrl) {
+      await fetch(webhookUrl, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          to: recipient.email,
+          name: recipient.full_name,
+          subject: params.title,
+          body: params.body,
+          deepLink: params.deepLink ?? "/notifications",
+        }),
+      }).catch(() => {});
+    }
+  } catch {}
+}
+
+/** Marks one notification read + opened and increments campaign open analytics once. */
+export async function markNotificationOpened(notificationId: string, userId: string) {
+  const upd = await dbQuery<{ campaign_id: string | null; opened_before: boolean }>(
+    `UPDATE user_notifications
+     SET is_read = TRUE,
+         read_at = COALESCE(read_at, NOW()),
+         opened_at = COALESCE(opened_at, NOW()),
+         delivery_status = 'opened'
+     WHERE id = $1 AND user_id = $2
+     RETURNING campaign_id, (opened_at IS NOT NULL AND opened_at < NOW() - INTERVAL '1 second') AS opened_before`,
+    [notificationId, userId]
+  ).catch(async () => {
+    // Fallback query cleanly
+    return dbQuery<{ campaign_id: string | null; opened_before: boolean }>(
+      `UPDATE user_notifications
+       SET is_read = TRUE, read_at = COALESCE(read_at, NOW()), opened_at = COALESCE(opened_at, NOW())
+       WHERE id = $1 AND user_id = $2
+       RETURNING campaign_id, FALSE AS opened_before`,
+      [notificationId, userId]
+    );
+  });
+
+  const campaignId = upd.rows[0]?.campaign_id;
+  if (campaignId && !upd.rows[0]?.opened_before) {
+    await dbQuery(
+      `UPDATE notification_campaigns SET opened_count = opened_count + 1 WHERE id = $1`,
+      [campaignId]
+    ).catch(() => {});
+  }
+}
+
+/** Marks all unread user notifications read + updates campaign open counters cleanly. */
+export async function markAllNotificationsOpened(userId: string) {
+  const upd = await dbQuery<{ campaign_id: string | null }>(
+    `UPDATE user_notifications
+     SET is_read = TRUE,
+         read_at = COALESCE(read_at, NOW()),
+         opened_at = COALESCE(opened_at, NOW()),
+         delivery_status = 'opened'
+     WHERE user_id = $1 AND is_read = FALSE
+     RETURNING campaign_id`,
+    [userId]
+  );
+
+  const counts = new Map<string, number>();
+  for (const r of upd.rows) {
+    if (r.campaign_id) counts.set(r.campaign_id, (counts.get(r.campaign_id) ?? 0) + 1);
+  }
+  for (const [cid, inc] of counts.entries()) {
+    await dbQuery(
+      `UPDATE notification_campaigns SET opened_count = opened_count + $2 WHERE id = $1`,
+      [cid, inc]
+    ).catch(() => {});
+  }
+}
+
+/** Notifies users who wishlisted items in the same category when a product becomes active. */
+export async function notifyInterestedUsersForProduct(params: {
+  productId: string;
+  sellerId: string;
+  categoryId: string;
+  title: string;
+  listingType: string;
+  imageUrl?: string | null;
+}) {
+  try {
+    const users = await dbQuery<{ user_id: string }>(
+      `SELECT DISTINCT w.user_id
+       FROM user_wishlists w
+       JOIN products p ON p.id = w.product_id
+       WHERE p.category_id = $1
+         AND w.user_id <> $2
+       LIMIT 50`,
+      [params.categoryId, params.sellerId]
+    );
+    if (users.rows.length === 0) return;
+
+    const actionWord = params.listingType.toLowerCase() === "rent" ? "rent" : "buy";
+    await Promise.all(
+      users.rows.map((u) =>
+        dispatchUserNotification({
+          userId: u.user_id,
+          senderId: params.sellerId,
+          type: "product_interest_match",
+          category: "products",
+          priority: "low",
+          title: "New item matching your saved interests",
+          body: `"${params.title}" is now available to ${actionWord} on Shiromeda.`,
+          targetType: "product",
+          targetId: params.productId,
+          deepLink: `/product/${params.productId}`,
+          imageUrl: params.imageUrl ?? null,
+          eventKey: `interest_${params.productId}_${u.user_id}`,
+        })
+      )
+    );
+  } catch {}
+}
+
+/** Runs scheduled marketplace notification sweeps: expiring products, expired products, unread chat reminders. */
+export async function runNotificationLifecycleSweeps() {
+  const dayBucket = new Date().toISOString().slice(0, 10);
+  let expiringNotified = 0;
+  let expiredNotified = 0;
+  let unreadReminders = 0;
+
+  // 1. Products expiring within next 48 hours
+  try {
+    const soon = await dbQuery<{ id: string; seller_id: string; title: string; thumbnail_url: string | null }>(
+      `SELECT id, seller_id, title, thumbnail_url
+       FROM products
+       WHERE status = 'active'
+         AND COALESCE(expires_at, created_at + INTERVAL '30 days') > NOW()
+         AND COALESCE(expires_at, created_at + INTERVAL '30 days') <= NOW() + INTERVAL '48 hours'
+       LIMIT 100`
+    );
+    for (const p of soon.rows) {
+      const r = await dispatchUserNotification({
+        userId: p.seller_id,
+        type: "product_expiring_soon",
+        category: "products",
+        priority: "normal",
+        title: "Listing expiring soon",
+        body: `"${p.title}" will expire within 48 hours. Repost or extend from My Products.`,
+        targetType: "product",
+        targetId: p.id,
+        deepLink: `/my-products/${p.id}/edit`,
+        imageUrl: p.thumbnail_url,
+        eventKey: `exp_soon_${p.id}_${dayBucket}`,
+      });
+      if (r.notificationId) expiringNotified++;
+    }
+  } catch {}
+
+  // 2. Newly expired listings
+  try {
+    const expired = await dbQuery<{ id: string; seller_id: string; title: string; thumbnail_url: string | null }>(
+      `UPDATE products
+       SET status = 'expired', availability_status = 'unavailable', updated_at = NOW()
+       WHERE id IN (
+         SELECT id FROM products
+         WHERE status = 'active'
+           AND COALESCE(expires_at, created_at + INTERVAL '30 days') <= NOW()
+         LIMIT 100
+       )
+       RETURNING id, seller_id, title, thumbnail_url`
+    );
+    for (const p of expired.rows) {
+      const r = await dispatchUserNotification({
+        userId: p.seller_id,
+        type: "product_expired",
+        category: "products",
+        priority: "normal",
+        title: "Listing expired",
+        body: `"${p.title}" has expired. You can repost it anytime from My Products.`,
+        targetType: "product",
+        targetId: p.id,
+        deepLink: "/my-products",
+        imageUrl: p.thumbnail_url,
+        eventKey: `prod_expired_${p.id}_${dayBucket}`,
+      });
+      if (r.notificationId) expiredNotified++;
+    }
+  } catch {}
+
+  // 3. Unread conversation reminders (unread > 24h)
+  try {
+    const staleUnread = await dbQuery<{
+      conversation_id: string;
+      user_id: string;
+      sender_name: string;
+      product_title: string | null;
+    }>(
+      `SELECT DISTINCT
+         c.id AS conversation_id,
+         cp.user_id,
+         other.full_name AS sender_name,
+         p.title AS product_title
+       FROM conversations c
+       JOIN conversation_participants cp ON cp.conversation_id = c.id
+       JOIN users other ON other.id = CASE WHEN c.buyer_id = cp.user_id THEN c.vendor_id ELSE c.buyer_id END
+       LEFT JOIN products p ON p.id = c.product_id
+       WHERE COALESCE(cp.muted, FALSE) = FALSE
+         AND COALESCE(cp.archived, FALSE) = FALSE
+         AND c.last_message_at IS NOT NULL
+         AND c.last_message_at < NOW() - INTERVAL '24 hours'
+         AND c.last_message_at > NOW() - INTERVAL '72 hours'
+         AND EXISTS (
+           SELECT 1 FROM messages m
+           WHERE m.conversation_id = c.id
+             AND m.sender_id <> cp.user_id
+             AND m.created_at > COALESCE(cp.last_read_at, '1970-01-01'::timestamptz)
+             AND m.deleted_at IS NULL
+         )
+       LIMIT 100`
+    );
+    for (const row of staleUnread.rows) {
+      const r = await dispatchUserNotification({
+        userId: row.user_id,
+        type: "unread_message_reminder",
+        category: "messages",
+        priority: "normal",
+        title: `Unread message from ${row.sender_name}`,
+        body: row.product_title
+          ? `You still have unread messages about "${row.product_title}".`
+          : `You have an unread conversation waiting on Shiromeda.`,
+        targetType: "conversation",
+        targetId: row.conversation_id,
+        deepLink: `/messages/${row.conversation_id}`,
+        eventKey: `unread_rem_${row.conversation_id}_${row.user_id}_${dayBucket}`,
+      });
+      if (r.notificationId) unreadReminders++;
+    }
+  } catch {}
+
+  return { expiringNotified, expiredNotified, unreadReminders };
 }

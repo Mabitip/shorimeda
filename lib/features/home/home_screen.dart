@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart' show ScrollCacheExtent;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import '../../config/api_config.dart';
@@ -73,7 +74,23 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
 
   @override
   Widget build(BuildContext context) {
-    final home = ref.watch(homeProvider);
+    ref.listen<List<ProductModel>>(
+      homeProvider.select((s) => s.allProducts),
+      (prev, next) {
+        if (next.isNotEmpty && !identical(prev, next)) {
+          precacheProductThumbnails(
+            context,
+            next.map((p) => p.primaryImage),
+          );
+        }
+      },
+    );
+
+    final selectedMode = ref.watch(homeProvider.select((s) => s.selectedMode));
+    final feed = ref.watch(homeProvider.select((s) => s.feed));
+    final allProducts = ref.watch(homeProvider.select((s) => s.allProducts));
+    final isLoading = ref.watch(homeProvider.select((s) => s.isLoading));
+    final error = ref.watch(homeProvider.select((s) => s.error));
     final lang = ref.watch(localeProvider);
     final strings = AppStrings(lang);
     final city = ref.watch(selectedCityProvider);
@@ -88,7 +105,6 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
     );
     final palette = context.palette;
 
-    final feed = home.feed;
     final categories = feed?.categories ?? CategoryModel.canonicalCategories;
 
     return Scaffold(
@@ -96,9 +112,11 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
         patternOpacity: 0.05,
         child: RefreshIndicator(
           color: palette.primaryGreen,
-          onRefresh: () => ref.read(homeProvider.notifier).loadInitial(),
+          onRefresh: () =>
+              ref.read(homeProvider.notifier).loadInitial(forceRefresh: true),
           child: CustomScrollView(
             controller: _scrollController,
+            scrollCacheExtent: const ScrollCacheExtent.pixels(560),
             slivers: [
               // Clean Brand Header with Centered Location & Messages/Notifications
               SliverAppBar(
@@ -263,7 +281,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
                 child: Padding(
                   padding: const EdgeInsets.fromLTRB(16, 12, 16, 4),
                   child: TibebModeBar(
-                    isRentSelected: home.selectedMode == ListingType.rent,
+                    isRentSelected: selectedMode == ListingType.rent,
                     onSelectRent: () =>
                         ref.read(homeProvider.notifier).setMode(ListingType.rent),
                     onSelectBuy: () =>
@@ -290,7 +308,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
                           borderRadius: BorderRadius.circular(14),
                           onTap: () {
                             ref.read(discoverProvider.notifier).applyFilters(
-                                  listingType: home.selectedMode,
+                                  listingType: selectedMode,
                                 );
                             context.push('/search');
                           },
@@ -334,7 +352,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
                           borderRadius: BorderRadius.circular(14),
                           onTap: () {
                             ref.read(discoverProvider.notifier).applyFilters(
-                                  listingType: home.selectedMode,
+                                  listingType: selectedMode,
                                 );
                             context.go('/discover');
                           },
@@ -362,7 +380,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
             SliverToBoxAdapter(
               child: AdPlacementSlot(
                 placement: 'HOME_TOP',
-                audience: home.selectedMode == ListingType.rent
+                audience: selectedMode == ListingType.rent
                     ? 'rental_interested'
                     : 'sale_interested',
                 padding: const EdgeInsets.only(top: 10, bottom: 4, left: 16, right: 16),
@@ -386,10 +404,10 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
             // Mode-specific Rent/Buy Promotional Placement
             SliverToBoxAdapter(
               child: AdPlacementSlot(
-                placement: home.selectedMode == ListingType.rent
+                placement: selectedMode == ListingType.rent
                     ? 'RENT_SECTION'
                     : 'BUY_SECTION',
-                audience: home.selectedMode == ListingType.rent
+                audience: selectedMode == ListingType.rent
                     ? 'rental_interested'
                     : 'sale_interested',
                 padding: const EdgeInsets.fromLTRB(16, 6, 16, 4),
@@ -491,19 +509,21 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
             ),
 
             // Loading / Error / Dynamic Home Sections
-            if (home.isLoading && feed == null && home.allProducts.isEmpty)
+            if (isLoading && feed == null && allProducts.isEmpty)
               const SliverPadding(
                 padding: EdgeInsets.all(16),
                 sliver: SliverToBoxAdapter(child: ProductGridSkeleton()),
               )
-            else if (home.error != null &&
+            else if (error != null &&
                 feed == null &&
-                home.allProducts.isEmpty)
+                allProducts.isEmpty)
               SliverFillRemaining(
                 hasScrollBody: false,
                 child: ErrorStateView(
-                  message: home.error!,
-                  onRetry: () => ref.read(homeProvider.notifier).loadInitial(),
+                  message: error,
+                  onRetry: () => ref
+                      .read(homeProvider.notifier)
+                      .loadInitial(forceRefresh: true),
                 ),
               )
             else ...[
@@ -565,7 +585,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
                     mainAxisAlignment: MainAxisAlignment.spaceBetween,
                     children: [
                       Text(
-                        home.selectedMode == ListingType.rent
+                        selectedMode == ListingType.rent
                             ? 'Available Cultural Rentals'
                             : 'Habesha Items for Sale',
                         style: Theme.of(context).textTheme.titleLarge,
@@ -575,16 +595,16 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
                 ),
               ),
 
-              if (home.allProducts.isEmpty)
+              if (allProducts.isEmpty)
                 SliverToBoxAdapter(
                   child: Padding(
                     padding: const EdgeInsets.symmetric(vertical: 24),
                     child: EmptyStateView(
                       icon: Icons.storefront_outlined,
-                      title: home.selectedMode == ListingType.rent
+                      title: selectedMode == ListingType.rent
                           ? 'No rental listings available'
                           : 'No sale listings available',
-                      subtitle: home.selectedMode == ListingType.rent
+                      subtitle: selectedMode == ListingType.rent
                           ? 'Switch to Buy or Explore All, or list an outfit for rent.'
                           : 'Switch to Rent or Explore All, or list an item for sale.',
                       actionLabel: 'Refresh',
@@ -606,7 +626,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
                     ),
                     delegate: SliverChildBuilderDelegate(
                       (context, index) {
-                        final product = home.allProducts[index];
+                        final product = allProducts[index];
                         return ProductCard(
                           product: product,
                           isWishlisted: savedIds.contains(product.id) ||
@@ -615,22 +635,29 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
                           onWishlistTap: () => _handleWishlist(product),
                         );
                       },
-                      childCount: home.allProducts.length,
+                      childCount: allProducts.length,
                     ),
                   ),
                 ),
 
-              if (home.isLoadingMore)
-                const SliverToBoxAdapter(
-                  child: Padding(
-                    padding: EdgeInsets.all(20),
-                    child: Center(
-                      child: CircularProgressIndicator(
-                        color: ShiromedaColors.deepGreen,
+              SliverToBoxAdapter(
+                child: Consumer(
+                  builder: (context, ref, _) {
+                    final loadingMore = ref.watch(
+                      homeProvider.select((s) => s.isLoadingMore),
+                    );
+                    if (!loadingMore) return const SizedBox.shrink();
+                    return const Padding(
+                      padding: EdgeInsets.all(20),
+                      child: Center(
+                        child: CircularProgressIndicator(
+                          color: ShiromedaColors.deepGreen,
+                        ),
                       ),
-                    ),
-                  ),
+                    );
+                  },
                 ),
+              ),
 
               const SliverToBoxAdapter(child: SizedBox(height: 24)),
             ],

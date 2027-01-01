@@ -54,13 +54,16 @@ class _FakeDiscoverProductRepository extends ProductRepository {
   bool toggleResult = true;
 
   @override
-  Future<List<CategoryModel>> fetchCategories() async =>
+  Future<List<CategoryModel>> fetchCategories({
+    bool forceRefresh = false,
+  }) async =>
       CategoryModel.canonicalCategories;
 
   @override
   Future<PaginatedResponse<ProductModel>> fetchProducts(
     ProductQuery query, {
     CancelToken? cancelToken,
+    bool forceRefresh = false,
   }) async {
     return const PaginatedResponse<ProductModel>(
       items: [],

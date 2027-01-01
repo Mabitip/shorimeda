@@ -5,6 +5,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:image_picker/image_picker.dart';
 import '../../core/theme/shiromeda_palette.dart';
+import '../../core/utils/local_media_helper.dart';
 import '../../core/utils/validators.dart';
 import '../../providers/auth_provider.dart';
 import '../../widgets/google_sign_in_button.dart';
@@ -68,7 +69,9 @@ class _RegisterScreenState extends ConsumerState<RegisterScreen> {
       maxWidth: 1024,
       imageQuality: 85,
     );
-    if (picked != null && mounted) {
+    if (picked == null) return;
+    await LocalMediaHelper.registerXFile(picked);
+    if (mounted) {
       setState(() => _profileImage = File(picked.path));
     }
   }
@@ -166,7 +169,7 @@ class _RegisterScreenState extends ConsumerState<RegisterScreen> {
                         radius: 44,
                         backgroundColor: palette.inputBackground,
                         backgroundImage: _profileImage != null
-                            ? FileImage(_profileImage!)
+                            ? LocalMediaHelper.imageProvider(_profileImage!)
                             : null,
                         child: _profileImage == null
                             ? Icon(

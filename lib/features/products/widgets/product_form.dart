@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 import 'package:image_picker/image_picker.dart';
 import '../../../core/theme/shiromeda_palette.dart';
+import '../../../core/utils/local_media_helper.dart';
 import '../../../core/utils/validators.dart';
 import '../../../models/category_model.dart';
 import '../../../models/product_model.dart';
@@ -323,7 +324,9 @@ class ProductFormState extends State<ProductForm> {
       maxWidth: 1600,
       imageQuality: 85,
     );
-    if (picked.isEmpty || !mounted) return;
+    if (picked.isEmpty) return;
+    await LocalMediaHelper.registerXFiles(picked);
+    if (!mounted) return;
     setState(() {
       _images = [
         ..._images,
@@ -339,7 +342,9 @@ class ProductFormState extends State<ProductForm> {
       maxWidth: 1600,
       imageQuality: 85,
     );
-    if (picked == null || !mounted) return;
+    if (picked == null) return;
+    await LocalMediaHelper.registerXFile(picked);
+    if (!mounted) return;
     setState(() {
       if (_images.length < 8) {
         _images = [..._images, EditableProductImage.local(picked.path)];

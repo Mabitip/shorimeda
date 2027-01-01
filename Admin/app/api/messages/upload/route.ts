@@ -1,8 +1,9 @@
-import crypto from "node:crypto";
-import fs from "node:fs";
 import path from "node:path";
 import { NextRequest, NextResponse } from "next/server";
+import { isDatabaseConfigured } from "@/lib/db/pool";
+import { corsPreflight, withCors } from "@/lib/api/cors";
 import { requireMarketplaceUser } from "@/lib/chat/chat-helpers";
+import { saveUploadedMedia } from "@/lib/media/media-store";
 
 const MIME_EXT: Record<string, { ext: string; maxBytes: number }> = {
   "image/jpeg": { ext: ".jpg", maxBytes: 5 * 1024 * 1024 },
@@ -48,15 +49,31 @@ const EXT_FALLBACK_MIME: Record<string, string> = {
   ".txt": "text/plain",
 };
 
+export async function OPTIONS(req: NextRequest) {
+  return corsPreflight(req);
+}
+
 export async function POST(req: NextRequest) {
+  if (!isDatabaseConfigured()) {
+    return withCors(
+      req,
+      NextResponse.json({ error: "Database not configured." }, { status: 503 })
+    );
+  }
   const user = await requireMarketplaceUser(req);
   if (!user) {
-    return NextResponse.json({ error: "Unauthorized." }, { status: 401 });
+    return withCors(
+      req,
+      NextResponse.json({ error: "Unauthorized." }, { status: 401 })
+    );
   }
 
   const formData = await req.formData().catch(() => null);
   if (!formData) {
-    return NextResponse.json({ error: "Invalid multipart form." }, { status: 400 });
+    return withCors(
+      req,
+      NextResponse.json({ error: "Invalid multipart form." }, { status: 400 })
+    );
   }
 
   const files = [
@@ -66,12 +83,18 @@ export async function POST(req: NextRequest) {
   ].filter((item): item is File => item instanceof File);
 
   if (files.length === 0) {
-    return NextResponse.json({ error: "No attachment files provided." }, { status: 400 });
+    return withCors(
+      req,
+      NextResponse.json({ error: "No attachment files provided." }, { status: 400 })
+    );
   }
   if (files.length > 6) {
-    return NextResponse.json(
-      { error: "Maximum 6 attachments per message." },
-      { status: 400 }
+    return withCors(
+      req,
+      NextResponse.json(
+        { error: "Maximum 6 attachments per message." },
+        { status: 400 }
+      )
     );
   }
 
@@ -81,13 +104,11 @@ export async function POST(req: NextRequest) {
       ? Math.max(0, Math.round(Number(durationRaw)))
       : null;
 
-  const uploadDir = path.join(process.cwd(), "public", "uploads", "chat");
-  fs.mkdirSync(uploadDir, { recursive: true });
-
   const uploaded: Array<{
     fileUrl: string;
     fileType: string;
     fileSize: number;
+    fileName?: string;
     durationSeconds?: number;
   }> = [];
 
@@ -100,34 +121,49 @@ export async function POST(req: NextRequest) {
 
     const rule = MIME_EXT[mime];
     if (!rule) {
-      return NextResponse.json(
-        {
-          error: `Unsupported file type (${mime || extHint || "unknown"}). Allowed: images, MP4/MOV video, M4A/MP3/AAC/WAV voice, PDF/DOC/DOCX/TXT.`,
-        },
-        { status: 400 }
+      return withCors(
+        req,
+        NextResponse.json(
+          {
+            error: `Unsupported file type (${mime || extHint || "unknown"}). Allowed: images, MP4/MOV video, M4A/MP3/AAC/WAV voice, PDF/DOC/DOCX/TXT.`,
+          },
+          { status: 400 }
+        )
       );
     }
 
     if (file.size <= 0 || file.size > rule.maxBytes) {
-      return NextResponse.json(
-        {
-          error: `File "${file.name}" exceeds maximum allowed size (${Math.round(rule.maxBytes / (1024 * 1024))} MB).`,
-        },
-        { status: 400 }
+      return withCors(
+        req,
+        NextResponse.json(
+          {
+            error: `File "${file.name}" exceeds maximum allowed size (${Math.round(rule.maxBytes / (1024 * 1024))} MB).`,
+          },
+          { status: 400 }
+        )
       );
     }
 
-    const safeName = `${Date.now()}-${crypto.randomUUID().slice(0, 8)}${rule.ext}`;
     const buf = Buffer.from(await file.arrayBuffer());
-    fs.writeFileSync(path.join(uploadDir, safeName), buf);
+    const stored = await saveUploadedMedia({
+      ownerId: user.id,
+      scope: "chat",
+      mimeType: mime,
+      fileName: file.name || `attachment${rule.ext}`,
+      buffer: buf,
+    });
 
     uploaded.push({
-      fileUrl: `/uploads/chat/${safeName}`,
+      fileUrl: stored.url,
       fileType: mime,
-      fileSize: file.size,
+      fileSize: stored.sizeBytes,
+      ...(file.name ? { fileName: file.name } : {}),
       ...(durationSeconds !== null ? { durationSeconds } : {}),
     });
   }
 
-  return NextResponse.json({ data: { attachments: uploaded } }, { status: 201 });
+  return withCors(
+    req,
+    NextResponse.json({ data: { attachments: uploaded } }, { status: 201 })
+  );
 }

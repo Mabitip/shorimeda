@@ -18,6 +18,7 @@ const nextConfig: NextConfig = {
       {
         source: "/assets/:path*",
         headers: [
+          { key: "Access-Control-Allow-Origin", value: "*" },
           {
             key: "Cache-Control",
             value: "public, max-age=604800, stale-while-revalidate=86400",
@@ -25,8 +26,20 @@ const nextConfig: NextConfig = {
         ],
       },
       {
+        source: "/api/uploads/:path*",
+        headers: [
+          { key: "Access-Control-Allow-Origin", value: "*" },
+          { key: "Cross-Origin-Resource-Policy", value: "cross-origin" },
+          {
+            key: "Cache-Control",
+            value: "public, max-age=31536000, immutable",
+          },
+        ],
+      },
+      {
         source: "/uploads/:path*",
         headers: [
+          { key: "Access-Control-Allow-Origin", value: "*" },
           {
             key: "Cache-Control",
             value: "public, max-age=604800, immutable",
@@ -36,6 +49,7 @@ const nextConfig: NextConfig = {
       {
         source: "/logos/:path*",
         headers: [
+          { key: "Access-Control-Allow-Origin", value: "*" },
           {
             key: "Cache-Control",
             value: "public, max-age=604800, immutable",

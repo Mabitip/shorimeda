@@ -6,6 +6,7 @@ import {
   isBlockedBetween,
   requireMarketplaceUser,
 } from "@/lib/chat/chat-helpers";
+import { dispatchUserNotification } from "@/lib/notifications/notification-service";
 
 /** Create or reuse a product-scoped buyer-to-vendor conversation. */
 export async function POST(req: NextRequest) {
@@ -69,6 +70,7 @@ export async function POST(req: NextRequest) {
     );
   }
 
+  let createdNew = false;
   const convId = await withDbTransaction(async (client) => {
     const existing = await client.query<{ id: string }>(
       `SELECT id FROM conversations
@@ -85,6 +87,7 @@ export async function POST(req: NextRequest) {
       return existing.rows[0].id;
     }
 
+    createdNew = true;
     const newId = `conv-${crypto.randomUUID().slice(0, 12)}`;
     await client.query(
       `INSERT INTO conversations (id, buyer_id, vendor_id, product_id)
@@ -106,6 +109,22 @@ export async function POST(req: NextRequest) {
   });
 
   const detail = await fetchConversationSummaryForUser(convId, user.id);
+  if (createdNew) {
+    void dispatchUserNotification({
+      userId: product.seller_id,
+      senderId: user.id,
+      type: "new_inquiry",
+      category: "messages",
+      priority: "high",
+      title: `New inquiry from ${user.full_name}`,
+      body: `${user.full_name} started a conversation about your listing.`,
+      targetType: "conversation",
+      targetId: convId,
+      deepLink: `/messages/${convId}`,
+      imageUrl: user.avatar_url ?? null,
+      eventKey: `new_conv_${convId}`,
+    });
+  }
   return NextResponse.json({ data: detail }, { status: 201 });
 }
 
