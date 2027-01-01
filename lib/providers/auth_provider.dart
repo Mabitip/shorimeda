@@ -429,19 +429,24 @@ class AuthNotifier extends Notifier<AuthState> {
 
       final isMissingEndpoint =
           e.statusCode == 404 || e.kind == ApiErrorKind.notFound;
-      final retryable =
-          e.isNetworkIssue || e.kind == ApiErrorKind.server || (e.statusCode ?? 0) >= 500;
+      final isConfigError = code == 'GOOGLE_AUTH_NOT_CONFIGURED';
+      final retryable = !isConfigError &&
+          (e.isNetworkIssue || e.kind == ApiErrorKind.server || (e.statusCode ?? 0) >= 500);
       final friendly = isMissingEndpoint
           ? 'Google Sign-In API is not deployed on the connected backend yet (404).'
-          : e.isNetworkIssue
-              ? 'Please check your internet connection and try again.'
-              : e.isAccountDisabled
-                  ? 'Your account has been disabled. Please contact Shiromeda Support.'
-                  : retryable
-                      ? 'Shiromeda servers are temporarily unavailable. Please try again.'
-                      : (e.message.isNotEmpty
-                          ? e.message
-                          : 'Unable to sign in with Google. Please try again.');
+          : isConfigError
+              ? (e.message.isNotEmpty
+                  ? e.message
+                  : 'Google Sign-In is not configured on the server yet.')
+              : e.isNetworkIssue
+                  ? 'Please check your internet connection and try again.'
+                  : e.isAccountDisabled
+                      ? 'Your account has been disabled. Please contact Shiromeda Support.'
+                      : retryable
+                          ? 'Shiromeda servers are temporarily unavailable. Please try again.'
+                          : (e.message.isNotEmpty
+                              ? e.message
+                              : 'Unable to sign in with Google. Please try again.');
 
       state = state.copyWith(
         isGoogleBusy: false,

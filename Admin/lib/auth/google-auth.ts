@@ -60,6 +60,11 @@ function getOAuthClient(): OAuth2Client {
   return cachedClient;
 }
 
+const DEFAULT_PUBLIC_GOOGLE_CLIENT_IDS = [
+  "873658549461-sp71v6m7je6bnb5oqhmrk4gpspgrhukh.apps.googleusercontent.com",
+  "873658549461-baq4i18e9vliopqj35iv38v2rafd8271.apps.googleusercontent.com",
+];
+
 export function getAllowedGoogleClientIds(): string[] {
   const rawList = [
     process.env.GOOGLE_CLIENT_ID,
@@ -74,6 +79,11 @@ export function getAllowedGoogleClientIds(): string[] {
     const trimmed = item?.trim();
     if (trimmed && !trimmed.startsWith("your-")) {
       unique.add(trimmed);
+    }
+  }
+  if (unique.size === 0) {
+    for (const id of DEFAULT_PUBLIC_GOOGLE_CLIENT_IDS) {
+      unique.add(id);
     }
   }
   return Array.from(unique);
