@@ -7,21 +7,23 @@ let ensureTablePromise: Promise<void> | null = null;
 /** Lazily ensures the `creator_followers` table and index exist once per process. */
 export async function ensureCreatorFollowersTable(): Promise<void> {
   if (!ensureTablePromise) {
-    ensureTablePromise = dbQuery(`
-      CREATE TABLE IF NOT EXISTS creator_followers (
-        follower_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
-        creator_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
-        created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
-        PRIMARY KEY (follower_id, creator_id)
-      );
-      CREATE INDEX IF NOT EXISTS idx_creator_followers_creator
-        ON creator_followers(creator_id);
-    `)
-      .then(() => undefined)
-      .catch((err) => {
-        ensureTablePromise = null;
-        throw err;
-      });
+    ensureTablePromise = (async () => {
+      await dbQuery(`
+        CREATE TABLE IF NOT EXISTS creator_followers (
+          follower_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+          creator_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+          created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+          PRIMARY KEY (follower_id, creator_id)
+        )
+      `);
+      await dbQuery(`
+        CREATE INDEX IF NOT EXISTS idx_creator_followers_creator
+          ON creator_followers(creator_id)
+      `);
+    })().catch((err) => {
+      ensureTablePromise = null;
+      throw err;
+    });
   }
   return ensureTablePromise;
 }

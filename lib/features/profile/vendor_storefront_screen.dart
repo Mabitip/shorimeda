@@ -104,14 +104,14 @@ class _VendorStorefrontScreenState extends ConsumerState<VendorStorefrontScreen>
 
   Future<void> _messageVendor(ProductSeller seller) async {
     final auth = ref.read(authProvider);
+    if (!auth.isAuthenticated) {
+      await GuestLoginPrompt.show(
+        context,
+        featureName: 'Message Vendor',
+      );
+      return;
+    }
     if (_products.isNotEmpty && auth.user?.id != seller.id) {
-      if (!auth.isAuthenticated) {
-        await GuestLoginPrompt.show(
-          context,
-          featureName: 'Message Vendor',
-        );
-        return;
-      }
       final targetProduct = _products.first;
       try {
         final conv = await ref

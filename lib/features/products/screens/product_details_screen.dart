@@ -1007,54 +1007,110 @@ class _ProductDetailsScreenState extends ConsumerState<ProductDetailsScreen> {
                       ),
                     ),
                   )
-                : Row(
-                    children: [
-                      if (product.seller?.phone != null &&
-                          product.seller!.phone!.isNotEmpty) ...[
-                        Expanded(
-                          child: OutlinedButton.icon(
-                            onPressed: () => _callSeller(product.seller!.phone!),
-                            icon: const Icon(Icons.call_outlined),
-                            label: const Text('Call Seller'),
-                          ),
+                : Builder(
+                    builder: (context) {
+                      final actionStyle = ElevatedButton.styleFrom(
+                        backgroundColor: ShiromedaColors.deepGreen,
+                        foregroundColor: Colors.white,
+                        minimumSize: const Size(0, 48),
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 10,
+                          vertical: 12,
                         ),
-                        const SizedBox(width: 12),
-                      ],
-                      Expanded(
-                        child: OutlinedButton.icon(
-                          onPressed: _openingChat
-                              ? null
-                              : () => _messageVendor(product),
-                          icon: _openingChat
-                              ? const SizedBox(
-                                  width: 16,
-                                  height: 16,
-                                  child: CircularProgressIndicator(
-                                    strokeWidth: 2,
+                        tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                        shape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(12),
+                        ),
+                        textStyle: const TextStyle(
+                          fontSize: 13.5,
+                          fontWeight: FontWeight.w600,
+                        ),
+                      );
+                      return Row(
+                        children: [
+                          if (product.seller?.phone != null &&
+                              product.seller!.phone!.isNotEmpty) ...[
+                            Expanded(
+                              flex: 2,
+                              child: ElevatedButton.icon(
+                                style: actionStyle,
+                                onPressed: () =>
+                                    _callSeller(product.seller!.phone!),
+                                icon: const Icon(Icons.call_outlined, size: 17),
+                                label: const FittedBox(
+                                  fit: BoxFit.scaleDown,
+                                  child: Text(
+                                    'Call',
+                                    maxLines: 1,
+                                    softWrap: false,
                                   ),
-                                )
-                              : const Icon(
-                                  Icons.chat_bubble_outline_rounded,
-                                  size: 18,
                                 ),
-                          label: const Text('Chat'),
-                        ),
-                      ),
-                      const SizedBox(width: 10),
-                      Expanded(
-                        flex: 2,
-                        child: ElevatedButton.icon(
-                          onPressed: () => _openOrderSheet(product),
-                          icon: Icon(
-                            isRent
-                                ? Icons.event_available_outlined
-                                : Icons.shopping_bag_outlined,
-                            size: 18,
+                              ),
+                            ),
+                            const SizedBox(width: 8),
+                          ],
+                          Expanded(
+                            flex: 2,
+                            child: ElevatedButton.icon(
+                              style: actionStyle,
+                              onPressed: _openingChat
+                                  ? null
+                                  : () => _messageVendor(product),
+                              icon: _openingChat
+                                  ? const SizedBox(
+                                      width: 16,
+                                      height: 16,
+                                      child: CircularProgressIndicator(
+                                        strokeWidth: 2,
+                                        color: Colors.white,
+                                      ),
+                                    )
+                                  : const Icon(
+                                      Icons.chat_bubble_outline_rounded,
+                                      size: 17,
+                                    ),
+                              label: const FittedBox(
+                                fit: BoxFit.scaleDown,
+                                child: Text(
+                                  'Chat',
+                                  maxLines: 1,
+                                  softWrap: false,
+                                ),
+                              ),
+                            ),
                           ),
-                          label: Text(isRent ? 'Request Rental' : 'Order Now'),
-                        ),
-                      ),
-                    ],
+                          const SizedBox(width: 8),
+                          Expanded(
+                            flex: 4,
+                            child: ElevatedButton.icon(
+                              style: actionStyle.copyWith(
+                                padding: const WidgetStatePropertyAll(
+                                  EdgeInsets.symmetric(
+                                    horizontal: 12,
+                                    vertical: 12,
+                                  ),
+                                ),
+                              ),
+                              onPressed: () => _openOrderSheet(product),
+                              icon: Icon(
+                                isRent
+                                    ? Icons.event_available_outlined
+                                    : Icons.shopping_bag_outlined,
+                                size: 18,
+                              ),
+                              label: FittedBox(
+                                fit: BoxFit.scaleDown,
+                                child: Text(
+                                  isRent ? 'Request Rental' : 'Order Now',
+                                  maxLines: 1,
+                                  softWrap: false,
+                                ),
+                              ),
+                            ),
+                          ),
+                        ],
+                      );
+                    },
                   ),
           ),
           ShiromedaBottomNav(
@@ -1111,6 +1167,15 @@ class _ProductDetailsScreenState extends ConsumerState<ProductDetailsScreen> {
   }
 
   Future<void> _callSeller(String phone) async {
+    final auth = ref.read(authProvider);
+    if (!auth.isAuthenticated) {
+      await GuestLoginPrompt.show(
+        context,
+        featureName: 'Call Seller',
+      );
+      return;
+    }
+
     final uri = Uri(scheme: 'tel', path: phone);
     if (await canLaunchUrl(uri)) {
       await launchUrl(uri);

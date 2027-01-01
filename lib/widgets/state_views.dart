@@ -22,7 +22,7 @@ class EmptyStateView extends StatelessWidget {
     final palette = context.palette;
 
     return Center(
-      child: Padding(
+      child: SingleChildScrollView(
         padding: const EdgeInsets.all(28),
         child: Column(
           mainAxisSize: MainAxisSize.min,

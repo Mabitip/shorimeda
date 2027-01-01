@@ -41,7 +41,9 @@ export async function dbQuery<T extends QueryResultRow = QueryResultRow>(
       `[DB Slow Query] ${elapsedMs.toFixed(1)}ms | ${text.replace(/\s+/g, " ").slice(0, 120)}`
     );
   }
-  return { rows: res.rows, rowCount: res.rowCount ?? res.rows.length };
+  const rows = Array.isArray(res) ? [] : (res.rows ?? []);
+  const rowCount = Array.isArray(res) ? 0 : (res.rowCount ?? rows.length);
+  return { rows: rows as T[], rowCount };
 }
 
 export async function withDbTransaction<T>(

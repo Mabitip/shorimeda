@@ -2,7 +2,7 @@ import 'package:flutter/foundation.dart';
 
 /// Centralized environment & API configuration.
 /// Override at build/run time via:
-/// `flutter run --dart-define=API_BASE_URL=https://shorimeda.vercel.app`
+/// `flutter run --dart-define=API_BASE_URL=https://shiromeda-api.vercel.app`
 /// or `--dart-define=USE_LOCAL_API=true` for local port 3000 dev server.
 abstract final class ApiConfig {
   static const String _envBaseUrl = String.fromEnvironment(
@@ -16,10 +16,10 @@ abstract final class ApiConfig {
   );
 
   /// Production Next.js + Neon PostgreSQL backend hosted on Vercel.
-  static const String productionBaseUrl = 'https://shorimeda.vercel.app';
+  static const String productionBaseUrl = 'https://shiromeda-api.vercel.app';
 
   /// Resolves the backend API base URL.
-  /// Defaults to the live Vercel deployment (`https://shorimeda.vercel.app`)
+  /// Defaults to the live Vercel deployment (`https://shiromeda-api.vercel.app`)
   /// unless overridden via `API_BASE_URL` or `USE_LOCAL_API=true` in debug mode.
   static String get baseUrl {
     if (_envBaseUrl.isNotEmpty) {
